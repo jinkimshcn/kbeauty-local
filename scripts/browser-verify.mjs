@@ -20,6 +20,7 @@ const MIME = {
   '.xml': 'application/xml; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.json': 'application/json',
+  '.png': 'image/png',
 };
 
 function startServer() {
@@ -85,6 +86,32 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
   check(scenario, 'HTTP 200', resp.status() === 200, String(resp.status()));
   check(scenario, 'robots meta index,follow', (await page.getAttribute('meta[name="robots"]', 'content')) === 'index,follow');
   check(scenario, 'GSC verification meta', (await page.getAttribute('meta[name="google-site-verification"]', 'content')) === 'mxK98tR5WlJCBDQMYTrxXlJ8VPRVt_---oWSYVXvLMU');
+  check(scenario, 'referrer policy meta', (await page.getAttribute('meta[name="referrer"]', 'content')) === 'strict-origin-when-cross-origin');
+  const csp = await page.getAttribute('meta[http-equiv="Content-Security-Policy"]', 'content');
+  check(scenario, 'CSP connect-src none', !!csp && csp.includes("connect-src 'none'"), csp || '');
+  check(scenario, 'canonical URL', (await page.getAttribute('link[rel="canonical"]', 'href')) === 'https://jinkimshcn.github.io/kbeauty-local/');
+  check(scenario, 'og:title present', !!(await page.getAttribute('meta[property="og:title"]', 'content')));
+  check(scenario, 'og:description present', !!(await page.getAttribute('meta[property="og:description"]', 'content')));
+  check(scenario, 'og:type website', (await page.getAttribute('meta[property="og:type"]', 'content')) === 'website');
+  check(scenario, 'og:url canonical', (await page.getAttribute('meta[property="og:url"]', 'content')) === 'https://jinkimshcn.github.io/kbeauty-local/');
+  check(scenario, 'og:image local static card', (await page.getAttribute('meta[property="og:image"]', 'content')) === 'https://jinkimshcn.github.io/kbeauty-local/og-card.png');
+  check(scenario, 'twitter:card summary_large_image', (await page.getAttribute('meta[name="twitter:card"]', 'content')) === 'summary_large_image');
+  check(scenario, 'twitter:image local static card', (await page.getAttribute('meta[name="twitter:image"]', 'content')) === 'https://jinkimshcn.github.io/kbeauty-local/og-card.png');
+  const jsonLd = await page.locator('script[type="application/ld+json"]').textContent();
+  let jsonLdOk = false;
+  try { jsonLdOk = JSON.parse(jsonLd)['@type'] === 'WebApplication'; } catch { jsonLdOk = false; }
+  check(scenario, 'WebApplication JSON-LD', jsonLdOk, jsonLd || '');
+  check(scenario, 'skip target tabindex=-1', (await page.getAttribute('#main', 'tabindex')) === '-1');
+  check(scenario, 'single polite live region', (await page.locator('[aria-live="polite"]').count()) === 1);
+  check(scenario, 'single alert region', (await page.locator('[role="alert"]').count()) === 1);
+  const sisterHrefs = await page.locator('.sister-nav a').evaluateAll((els) => els.map((a) => a.href));
+  check(scenario, 'five sister tool links', sisterHrefs.length === 5, sisterHrefs.join(' | '));
+  const storeHref = await page.locator('.store-cta').getAttribute('href');
+  check(scenario, 'Gumroad footer UTM', storeHref === 'https://jinkim6.gumroad.com/?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=store_home', storeHref || '');
+  const outboundRel = await page.locator('a[href^="https://"]').evaluateAll((els) => els.every((a) => a.rel.includes('noopener') && a.rel.includes('noreferrer')));
+  check(scenario, 'outbound links use noopener noreferrer', outboundRel);
+  const ogCard = await context.request.get(new URL('og-card.png', baseUrl).href);
+  check(scenario, 'og-card.png served (200)', ogCard.status() === 200);
   for (const f of ['robots.txt', 'sitemap.xml']) {
     const r = await context.request.get(new URL(f, baseUrl).href);
     check(scenario, f + ' served (200)', r.status() === 200);
@@ -99,6 +126,16 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check(scenario, 'no horizontal overflow', overflow <= 0, 'overflow=' + overflow + 'px');
+  if (mobile) {
+    const smallTargets = await page.evaluate(() => {
+      const nodes = [...document.querySelectorAll('.tab, .subtab, .btn, .icon-btn, .sister-nav a, .store-cta')];
+      return nodes.filter((n) => {
+        const r = n.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && (r.height < 44 || r.width < 44);
+      }).map((n) => (n.id || n.className) + ' ' + Math.round(n.getBoundingClientRect().width) + 'x' + Math.round(n.getBoundingClientRect().height));
+    });
+    check(scenario, 'mobile key controls meet 44px touch targets', smallTargets.length === 0, smallTargets.join(' | '));
+  }
   const tabsClipped = await page.evaluate(() => [...document.querySelectorAll('.tab')].some((t) => { const r = t.getBoundingClientRect(); return r.right > window.innerWidth + 1 || r.left < -1; }) || document.querySelector('.tabs').scrollWidth > document.querySelector('.tabs').clientWidth + 1);
   check(scenario, 'all 4 section tabs fully visible (no tab clipping)', !tabsClipped);
   if (await page.locator('#tab-pao').isVisible()) {

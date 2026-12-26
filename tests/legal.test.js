@@ -59,13 +59,25 @@ function brandRegex(name) {
 }
 
 // External resources, trackers, CDNs, affiliate networks.
+const ALLOWED_HTTPS = [
+  'https://jinkimshcn.github.io/kbeauty-local/',
+  'https://jinkimshcn.github.io/sheetfix-local/',
+  'https://jinkimshcn.github.io/devclean-local/',
+  'https://jinkimshcn.github.io/imgclean-local/',
+  'https://jinkimshcn.github.io/pdf-local/',
+  'https://jinkimshcn.github.io/qr-local/',
+  'https://www.w3.org/',
+  'https://schema.org',
+  'https://jinkim6.gumroad.com/?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=store_home',
+];
+
 const FORBIDDEN_EXTERNAL = [
-  /https?:\/\/(?!jinkimshcn\.github\.io\/kbeauty-local\/|www\.w3\.org\/)/i,
+  /https?:\/\/(?!jinkimshcn\.github\.io\/(?:kbeauty-local|sheetfix-local|devclean-local|imgclean-local|pdf-local|qr-local)\/|www\.w3\.org\/|schema\.org|jinkim6\.gumroad\.com\/\?utm_source=kbeauty-local&(?:amp;)?utm_medium=footer_cta&(?:amp;)?utm_campaign=store_home)/i,
   /\/\/(cdn|unpkg|cdnjs|fonts\.googleapis|fonts\.gstatic|ajax\.googleapis)/i,
   /fonts\.googleapis|fonts\.gstatic/i,
   /google-analytics|googletagmanager|gtag\(|\bga\(|facebook\.net|fbq\(|hotjar|mixpanel|segment\.(com|io)|amplitude|clarity\.ms|plausible|umami/i,
   /coupang|link\.coupang|amzn\.to|amazon\.[a-z.]+\/[^\s"']*tag=|shareasale|awin|rakuten|clickbank|partnerize|impact\.com/i,
-  /gumroad/i,
+  /gumroad\.com\/l\//i,
   /document\.cookie/i,
   /navigator\.sendBeacon/i,
   /XMLHttpRequest|\bfetch\s*\(|new WebSocket|EventSource/i,
@@ -109,6 +121,10 @@ describe('legal compliance: content scan of src/ and index.html', () => {
     expect(findHits(FORBIDDEN_EXTERNAL, '<script src="https://cdn.jsdelivr.net/x.js">').length).toBeGreaterThan(0);
     expect(findHits(FORBIDDEN_EXTERNAL, 'https://fonts.googleapis.com/css').length).toBeGreaterThan(0);
     expect(findHits(FORBIDDEN_EXTERNAL, '<link rel="canonical" href="https://jinkimshcn.github.io/kbeauty-local/" />').length).toBe(0);
+    expect(findHits(FORBIDDEN_EXTERNAL, 'https://jinkimshcn.github.io/sheetfix-local/?utm_source=kbeauty-local&utm_medium=sister_cta&utm_campaign=footer').length).toBe(0);
+    expect(findHits(FORBIDDEN_EXTERNAL, 'https://jinkim6.gumroad.com/?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=store_home').length).toBe(0);
+    expect(findHits(FORBIDDEN_EXTERNAL, '{"@context":"https://schema.org"}').length).toBe(0);
+    expect(findHits(FORBIDDEN_EXTERNAL, 'https://jinkim6.gumroad.com/l/some-product').length).toBeGreaterThan(0);
   });
 
   it('contains zero forbidden medical/efficacy terms', () => {
@@ -153,6 +169,35 @@ describe('legal compliance: content scan of src/ and index.html', () => {
   it('declares index,follow and the GSC verification token', () => {
     expect(html).toContain('<meta name="robots" content="index,follow" />');
     expect(html).toContain('<meta name="google-site-verification" content="mxK98tR5WlJCBDQMYTrxXlJ8VPRVt_---oWSYVXvLMU" />');
+  });
+
+  it('keeps a strict static CSP with connect-src none and a referrer policy', () => {
+    expect(html).toContain("connect-src 'none'");
+    expect(html).toContain('<meta name="referrer" content="strict-origin-when-cross-origin" />');
+    expect(html).toContain('<link rel="canonical" href="https://jinkimshcn.github.io/kbeauty-local/" />');
+  });
+});
+
+describe('legal compliance: approved outbound navigation only', () => {
+  it('links the five sister tools and the Gumroad store with noopener noreferrer', () => {
+    const sisters = [
+      'https://jinkimshcn.github.io/sheetfix-local/',
+      'https://jinkimshcn.github.io/devclean-local/',
+      'https://jinkimshcn.github.io/imgclean-local/',
+      'https://jinkimshcn.github.io/pdf-local/',
+      'https://jinkimshcn.github.io/qr-local/',
+    ];
+    for (const href of sisters) {
+      expect(html).toContain(href);
+    }
+    expect(html).toContain('https://jinkim6.gumroad.com/?utm_source=kbeauty-local&amp;utm_medium=footer_cta&amp;utm_campaign=store_home');
+    const anchors = [...html.matchAll(/<a\b[^>]*href="(https:[^"]+)"[^>]*>/g)];
+    expect(anchors.length).toBeGreaterThanOrEqual(6);
+    for (const m of anchors) {
+      expect(m[0]).toContain('rel="noopener noreferrer"');
+      const decoded = m[1].replace(/&amp;/g, '&');
+      expect(ALLOWED_HTTPS.some((allowed) => decoded === allowed || decoded.startsWith(allowed)), decoded).toBe(true);
+    }
   });
 });
 
