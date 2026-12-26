@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <meta name="robots" content="index,follow" />
+    <meta name="google-site-verification" content="mxK98tR5WlJCBDQMYTrxXlJ8VPRVt_---oWSYVXvLMU" />
+    <meta
+      name="description"
+      content="Free, 100% browser-local AM/PM skincare routine builder, product open-date and PAO countdown, and public INCI list reference checker. No sign-up, no tracking."
+    />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0b0f14" />
+    <link rel="canonical" href="https://jinkimshcn.github.io/kbeauty-local/" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f172a'/%3E%3Cpath d='M9 22V10h4.5a4 4 0 0 1 1.2 7.8L18.5 22h-3.4l-3.3-4H12v4H9zm3-6.5h1.4a1.6 1.6 0 0 0 0-3.2H12v3.2zM20 10h3v12h-3z' fill='%232dd4bf'/%3E%3C/svg%3E" />
+    <title>K-Beauty Routine &amp; INCI Checker — Free Local Skincare Routine &amp; PAO Tracker</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <div class="disclaimer-banner" id="top-disclaimer" role="note" aria-label="Disclaimer">
+      <span class="disclaimer-tag">Disclaimer</span>
+      <span>For personal routine tracking and general cosmetic reference only. Not medical or dermatological advice.</span>
+    </div>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">KB</span>
+          <div>
+            <h1>K-Beauty Routine &amp; INCI Checker</h1>
+            <p class="tagline">AM/PM routine builder · Open-date &amp; PAO countdown · Public INCI reference notes</p>
+          </div>
+        </div>
+        <ul class="pill-row" aria-label="Privacy properties">
+          <li class="pill pill-ok">100% browser-local</li>
+          <li class="pill">No trackers</li>
+          <li class="pill">No sign-up</li>
+        </ul>
+      </div>
+    </header>
+
+    <nav class="tabs container" role="tablist" aria-label="Tool sections">
+      <button class="tab" role="tab" id="tab-routine" aria-controls="panel-routine" aria-selected="true" data-tab="routine">Routine Builder</button>
+      <button class="tab" role="tab" id="tab-pao" aria-controls="panel-pao" aria-selected="false" data-tab="pao" tabindex="-1">PAO Tracker</button>
+      <button class="tab" role="tab" id="tab-inci" aria-controls="panel-inci" aria-selected="false" data-tab="inci" tabindex="-1">INCI Checker</button>
+      <button class="tab" role="tab" id="tab-backup" aria-controls="panel-backup" aria-selected="false" data-tab="backup" tabindex="-1">Backup (JSON)</button>
+    </nav>
+
+    <main id="main" class="container">
+      <!-- ROUTINE -->
+      <section class="panel" role="tabpanel" id="panel-routine" aria-labelledby="tab-routine">
+        <div class="panel-head">
+          <div>
+            <h2>AM / PM Skincare Routine Builder</h2>
+            <p class="muted">Organize your own steps in order. Saved only in this browser.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btn-load-sample-routine" type="button">Load Generic Sample Routine</button>
+            <button class="btn btn-ghost" id="btn-clear-routine" type="button">Clear routine</button>
+          </div>
+        </div>
+
+        <div class="subtabs" role="tablist" aria-label="Routine time of day">
+          <button class="subtab" role="tab" id="subtab-am" data-routine="am" aria-selected="true" aria-controls="routine-list">AM Routine <span class="count" id="count-am">0</span></button>
+          <button class="subtab" role="tab" id="subtab-pm" data-routine="pm" aria-selected="false" aria-controls="routine-list">PM Routine <span class="count" id="count-pm">0</span></button>
+        </div>
+
+        <div class="grid-2">
+          <form class="card" id="step-form" novalidate>
+            <h3 id="step-form-title">Add step to AM routine</h3>
+            <input type="hidden" id="step-id" />
+            <label>Category
+              <select id="step-category" required></select>
+            </label>
+            <label>Product name (generic or your own label)
+              <input id="step-name" type="text" maxlength="80" placeholder="e.g. Gentle Gel Cleanser" required autocomplete="off" />
+            </label>
+            <label>Frequency
+              <select id="step-frequency"></select>
+            </label>
+            <label>Personal notes
+              <textarea id="step-notes" rows="2" maxlength="300" placeholder="Optional notes for yourself"></textarea>
+            </label>
+            <p class="form-error" id="step-error" role="alert" hidden></p>
+            <div class="btn-row">
+              <button class="btn btn-primary" type="submit" id="step-submit">Add step</button>
+              <button class="btn btn-ghost" type="button" id="step-cancel" hidden>Cancel edit</button>
+            </div>
+          </form>
+
+          <div class="card">
+            <h3><span id="routine-list-title">AM Routine</span> steps</h3>
+            <ol class="step-list" id="routine-list" aria-live="polite"></ol>
+            <p class="empty" id="routine-empty">No steps yet. Add a step or load the generic sample routine.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAO -->
+      <section class="panel" role="tabpanel" id="panel-pao" aria-labelledby="tab-pao" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>Product Open-Date &amp; PAO Expiry Countdown</h2>
+            <p class="muted">PAO (Period After Opening) is the open-jar symbol printed on packaging, e.g. 12M. Expiry = open date + PAO months.</p>
+          </div>
+        </div>
+
+        <div class="stat-row" id="pao-stats" aria-live="polite">
+          <div class="stat"><span class="stat-num" id="stat-total">0</span><span class="stat-label">Tracked</span></div>
+          <div class="stat"><span class="stat-num" id="stat-fresh">0</span><span class="badge badge-fresh">Fresh</span></div>
+          <div class="stat"><span class="stat-num" id="stat-soon">0</span><span class="badge badge-soon">Expiring Soon (≤30d)</span></div>
+          <div class="stat"><span class="stat-num" id="stat-past">0</span><span class="badge badge-past">Past PAO</span></div>
+        </div>
+
+        <div class="grid-2">
+          <form class="card" id="pao-form" novalidate>
+            <h3 id="pao-form-title">Add product</h3>
+            <input type="hidden" id="pao-id" />
+            <label>Product name (generic or your own label)
+              <input id="pao-name" type="text" maxlength="80" placeholder="e.g. Hydrating Essence Toner" required autocomplete="off" />
+            </label>
+            <label>Open date
+              <input id="pao-opened" type="date" required />
+            </label>
+            <label>PAO duration
+              <select id="pao-duration" required></select>
+            </label>
+            <label>Personal notes
+              <textarea id="pao-notes" rows="2" maxlength="300" placeholder="Optional"></textarea>
+            </label>
+            <p class="form-error" id="pao-error" role="alert" hidden></p>
+            <div class="btn-row">
+              <button class="btn btn-primary" type="submit" id="pao-submit">Add product</button>
+              <button class="btn btn-ghost" type="button" id="pao-cancel" hidden>Cancel edit</button>
+            </div>
+          </form>
+
+          <div class="card">
+            <div class="list-toolbar">
+              <h3>Inventory</h3>
+              <div class="toolbar-controls">
+                <label class="inline">Filter
+                  <select id="pao-filter">
+                    <option value="all">All</option>
+                    <option value="fresh">Fresh</option>
+                    <option value="soon">Expiring Soon (≤30d)</option>
+                    <option value="past">Past PAO</option>
+                  </select>
+                </label>
+                <label class="inline">Sort
+                  <select id="pao-sort">
+                    <option value="days-asc">Days remaining (fewest first)</option>
+                    <option value="days-desc">Days remaining (most first)</option>
+                    <option value="opened-desc">Open date (newest first)</option>
+                    <option value="name-asc">Name (A–Z)</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <ul class="pao-list" id="pao-list" aria-live="polite"></ul>
+            <p class="empty" id="pao-empty">No products tracked yet.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- INCI -->
+      <section class="panel" role="tabpanel" id="panel-inci" aria-labelledby="tab-inci" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>Public INCI Paste-In Checker</h2>
+            <p class="muted">Paste a public ingredient (INCI) list from a product label. Parsing and matching run locally against a self-authored general reference ruleset. Nothing is uploaded.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <label for="inci-input">INCI ingredient list (comma, semicolon, or new-line separated)</label>
+            <textarea id="inci-input" rows="10" spellcheck="false" placeholder="e.g. Aqua, Glycerin, Niacinamide, Sodium Hyaluronate, ..."></textarea>
+            <div class="btn-row">
+              <button class="btn btn-primary" type="button" id="btn-inci-check">Check ingredients</button>
+              <button class="btn" type="button" id="btn-inci-sample">Load Generic Sample INCI</button>
+              <button class="btn btn-ghost" type="button" id="btn-inci-clear">Clear</button>
+            </div>
+          </div>
+
+          <div class="card" id="inci-results" aria-live="polite">
+            <h3>Results</h3>
+            <p class="empty" id="inci-empty">Paste a list and select “Check ingredients”.</p>
+            <div id="inci-output" hidden>
+              <p class="muted" id="inci-summary"></p>
+              <h4>Detected cosmetic ingredient groups</h4>
+              <ul class="group-list" id="inci-groups"></ul>
+              <h4>General routine-pairing reference notes</h4>
+              <ul class="note-list" id="inci-notes"></ul>
+              <details id="inci-unmatched-wrap">
+                <summary>Other listed ingredients not in the reference ruleset (<span id="inci-unmatched-count">0</span>)</summary>
+                <p class="muted small" id="inci-unmatched"></p>
+              </details>
+            </div>
+          </div>
+        </div>
+        <p class="muted small ruleset-note">Reference notes describe common routine-organization practices only (for example, alternating steps between nights or AM/PM). Always follow the product label and manufacturer directions.</p>
+      </section>
+
+      <!-- BACKUP -->
+      <section class="panel" role="tabpanel" id="panel-backup" aria-labelledby="tab-backup" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>Local JSON Export / Import</h2>
+            <p class="muted">Back up your routine and PAO inventory to a .json file on your device, or restore from one. Files never leave your browser.</p>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Export</h3>
+            <p class="muted" id="backup-summary"></p>
+            <button class="btn btn-primary" type="button" id="btn-export">Export JSON backup</button>
+            <p class="form-ok" id="export-status" role="status"></p>
+          </div>
+          <div class="card">
+            <h3>Import / restore</h3>
+            <label for="import-file">Choose a backup .json file</label>
+            <input type="file" id="import-file" accept="application/json,.json" />
+            <p class="muted small">Import replaces the current routine and PAO inventory after the file passes schema validation.</p>
+            <p class="form-error" id="import-error" role="alert" hidden></p>
+            <p class="form-ok" id="import-status" role="status"></p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p class="footer-disclaimer" id="footer-disclaimer">For personal routine tracking and general cosmetic reference only. Not medical or dermatological advice.</p>
+        <p class="muted small">All data is stored only in this browser’s local storage. No cookies, analytics, trackers, or external requests. Clearing browser data removes saved entries — export a JSON backup to keep a copy.</p>
+        <p class="muted small">Ingredient group labels and pairing notes come from a self-authored general reference ruleset based on publicly listed INCI names. No third-party ingredient database is used.</p>
+      </div>
+    </footer>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

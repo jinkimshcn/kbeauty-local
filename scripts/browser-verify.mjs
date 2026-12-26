@@ -1,0 +1,294 @@
+// Headless browser verification for the production build (dist/).
+// Serves dist/ locally under "/" and under the GitHub Pages subpath "/kbeauty-local/",
+// then drives desktop (1280x800) and mobile (390x844) Chromium sessions.
+import { chromium } from 'playwright';
+import http from 'node:http';
+import { readFile, mkdir, writeFile, stat } from 'node:fs/promises';
+import { join, extname, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const DIST = join(ROOT, 'dist');
+const OUT = join(ROOT, 'verify-output');
+const DISCLAIMER = 'For personal routine tracking and general cosmetic reference only. Not medical or dermatological advice.';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+};
+
+function startServer() {
+  const server = http.createServer(async (req, res) => {
+    try {
+      let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (path === '/kbeauty-local') path = '/kbeauty-local/';
+      if (path.startsWith('/kbeauty-local/')) path = path.slice('/kbeauty-local'.length);
+      if (path.endsWith('/')) path += 'index.html';
+      const file = normalize(join(DIST, path));
+      if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
+      const st = await stat(file).catch(() => null);
+      if (!st || !st.isFile()) { res.writeHead(404).end('not found'); return; }
+      res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
+      res.end(await readFile(file));
+    } catch (e) {
+      res.writeHead(500).end(String(e));
+    }
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+function isoShift(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+function isoShiftMonths(months) {
+  const d = new Date();
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + months);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, last));
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+
+const results = [];
+function check(scenario, name, cond, detail = '') {
+  results.push({ scenario, name, pass: !!cond, detail });
+  if (!cond) console.log('  FAIL [' + scenario + '] ' + name + (detail ? ' — ' + detail : ''));
+}
+
+async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
+  const context = await browser.newContext({ viewport, acceptDownloads: true, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1 });
+  const page = await context.newPage();
+  const consoleErrors = [];
+  const pageErrors = [];
+  const externalRequests = [];
+  const failedRequests = [];
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consoleErrors.push(m.type() + ': ' + m.text()); });
+  page.on('pageerror', (e) => pageErrors.push(String(e)));
+  page.on('request', (r) => {
+    const u = r.url();
+    if (!(u.startsWith(baseUrl.origin) || u.startsWith('blob:') || u.startsWith('data:'))) externalRequests.push(u);
+  });
+  page.on('requestfailed', (r) => failedRequests.push(r.url() + ' ' + (r.failure()?.errorText || '')));
+  page.on('dialog', (d) => d.accept());
+
+  const resp = await page.goto(baseUrl.href, { waitUntil: 'networkidle' });
+  check(scenario, 'HTTP 200', resp.status() === 200, String(resp.status()));
+  check(scenario, 'robots meta index,follow', (await page.getAttribute('meta[name="robots"]', 'content')) === 'index,follow');
+  check(scenario, 'GSC verification meta', (await page.getAttribute('meta[name="google-site-verification"]', 'content')) === 'mxK98tR5WlJCBDQMYTrxXlJ8VPRVt_---oWSYVXvLMU');
+  for (const f of ['robots.txt', 'sitemap.xml']) {
+    const r = await context.request.get(new URL(f, baseUrl).href);
+    check(scenario, f + ' served (200)', r.status() === 200);
+  }
+  const cssLoaded = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  check(scenario, 'stylesheet applied (dark background)', cssLoaded === 'rgb(11, 15, 20)', cssLoaded);
+
+  const topText = await page.locator('#top-disclaimer').innerText();
+  const footText = await page.locator('#footer-disclaimer').innerText();
+  check(scenario, 'top disclaimer visible with exact text', (await page.locator('#top-disclaimer').isVisible()) && topText.includes(DISCLAIMER));
+  check(scenario, 'footer disclaimer visible with exact text', (await page.locator('#footer-disclaimer').isVisible()) && footText.includes(DISCLAIMER));
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(scenario, 'no horizontal overflow', overflow <= 0, 'overflow=' + overflow + 'px');
+  const tabsClipped = await page.evaluate(() => [...document.querySelectorAll('.tab')].some((t) => { const r = t.getBoundingClientRect(); return r.right > window.innerWidth + 1 || r.left < -1; }) || document.querySelector('.tabs').scrollWidth > document.querySelector('.tabs').clientWidth + 1);
+  check(scenario, 'all 4 section tabs fully visible (no tab clipping)', !tabsClipped);
+  if (await page.locator('#tab-pao').isVisible()) {
+    await page.click('#tab-pao');
+    const dv = await page.inputValue('#pao-opened');
+    check(scenario, 'PAO open-date defaults to today', dv === isoShift(0), dv);
+    await page.click('#tab-routine');
+  }
+  await page.screenshot({ path: join(OUT, scenario + '-01-routine-empty.png'), fullPage: true });
+
+  // ---- Routine builder ----
+  await page.click('#btn-load-sample-routine');
+  const amCount = await page.locator('#routine-list .step-item').count();
+  check(scenario, 'sample routine loaded (AM 5 steps)', amCount === 5, 'count=' + amCount);
+  check(scenario, 'sample includes generic names', (await page.locator('#routine-list').innerText()).includes('Gentle Gel Cleanser'));
+
+  await page.selectOption('#step-category', 'Mask/Treatment');
+  await page.fill('#step-name', 'Weekly Clay Mask');
+  await page.selectOption('#step-frequency', 'Weekly');
+  await page.fill('#step-notes', 'Sunday evening');
+  await page.click('#step-submit');
+  check(scenario, 'add step', (await page.locator('#routine-list .step-item').count()) === 6);
+
+  await page.fill('#step-name', '   ');
+  await page.click('#step-submit');
+  check(scenario, 'empty step name shows validation error', await page.locator('#step-error').isVisible());
+
+  // reorder: move last step up
+  await page.locator('#routine-list .step-item').nth(5).getByRole('button', { name: /Move .* up/ }).click();
+  const namesAfterUp = await page.locator('#routine-list .step-name').allInnerTexts();
+  check(scenario, 'reorder step up', namesAfterUp[4] === 'Weekly Clay Mask', namesAfterUp.join(' | '));
+  await page.locator('#routine-list .step-item').nth(4).getByRole('button', { name: /Move .* down/ }).click();
+  const namesAfterDown = await page.locator('#routine-list .step-name').allInnerTexts();
+  check(scenario, 'reorder step down', namesAfterDown[5] === 'Weekly Clay Mask', namesAfterDown.join(' | '));
+
+  // edit
+  await page.locator('#routine-list .step-item').nth(5).getByRole('button', { name: /^Edit/ }).click();
+  check(scenario, 'edit populates form', (await page.inputValue('#step-name')) === 'Weekly Clay Mask');
+  await page.fill('#step-name', 'Weekly Clay Mask (edited)');
+  await page.click('#step-submit');
+  check(scenario, 'edit saves', (await page.locator('#routine-list .step-name').allInnerTexts())[5] === 'Weekly Clay Mask (edited)');
+
+  // delete
+  await page.locator('#routine-list .step-item').nth(5).getByRole('button', { name: /^Delete/ }).click();
+  check(scenario, 'delete step', (await page.locator('#routine-list .step-item').count()) === 5);
+
+  // PM tab
+  await page.click('#subtab-pm');
+  const pmText = await page.locator('#routine-list').innerText();
+  check(scenario, 'PM tab shows PM sample incl. Retinol 0.3% Night Serum', pmText.includes('Retinol 0.3% Night Serum'));
+  await page.selectOption('#step-category', 'Mask/Treatment');
+  await page.fill('#step-name', 'Overnight Sleeping Mask');
+  await page.click('#step-submit');
+  const pmCount = await page.locator('#routine-list .step-item').count();
+  check(scenario, 'add step to PM', pmCount === 7, 'pm=' + pmCount);
+  await page.screenshot({ path: join(OUT, scenario + '-02-routine-pm.png'), fullPage: true });
+
+  // persistence across reload
+  await page.reload({ waitUntil: 'networkidle' });
+  check(scenario, 'routine persisted in localStorage after reload', (await page.locator('#count-pm').innerText()) === '7');
+
+  // ---- PAO tracker ----
+  await page.click('#tab-pao');
+  const addProduct = async (name, opened, pao) => {
+    await page.fill('#pao-name', name);
+    await page.fill('#pao-opened', opened);
+    await page.selectOption('#pao-duration', pao);
+    await page.click('#pao-submit');
+  };
+  await addProduct('Gentle Gel Cleanser', isoShiftMonths(-2), '12M');
+  await addProduct('Hydrating Essence Toner', isoShift(-10 + 0), '3M'); // opened 10 days ago, 3M -> depends; recompute below
+  // Make toner expiring soon deterministically: opened = 3 months ago + 10 days
+  await page.locator('.pao-item', { hasText: 'Hydrating Essence Toner' }).getByRole('button', { name: /^Edit/ }).click();
+  const soonOpen = (() => { const d = new Date(); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - 3); const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(day, last)); d.setDate(d.getDate() + 10); const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); })();
+  await page.fill('#pao-opened', soonOpen);
+  await page.click('#pao-submit');
+  await addProduct('Retinol 0.3% Night Serum', isoShiftMonths(-14), '12M');
+  check(scenario, 'PAO: 3 products added', (await page.locator('#pao-list .pao-item').count()) === 3);
+  const statusOf = async (name) => page.locator('.pao-item', { hasText: name }).getAttribute('data-status');
+  check(scenario, 'PAO status Fresh', (await statusOf('Gentle Gel Cleanser')) === 'fresh', await statusOf('Gentle Gel Cleanser'));
+  check(scenario, 'PAO status Expiring Soon', (await statusOf('Hydrating Essence Toner')) === 'soon', await statusOf('Hydrating Essence Toner'));
+  check(scenario, 'PAO status Past PAO', (await statusOf('Retinol 0.3% Night Serum')) === 'past', await statusOf('Retinol 0.3% Night Serum'));
+  const stats = [await page.locator('#stat-fresh').innerText(), await page.locator('#stat-soon').innerText(), await page.locator('#stat-past').innerText()];
+  check(scenario, 'PAO summary counts 1/1/1', stats.join('/') === '1/1/1', stats.join('/'));
+  const order = await page.locator('#pao-list .step-name').allInnerTexts();
+  check(scenario, 'PAO default sort: fewest days first', order[0] === 'Retinol 0.3% Night Serum' && order[1] === 'Hydrating Essence Toner', order.join(' | '));
+  await page.selectOption('#pao-filter', 'soon');
+  const filtered = await page.locator('#pao-list .step-name').allInnerTexts();
+  check(scenario, 'PAO filter Expiring Soon', filtered.length === 1 && filtered[0] === 'Hydrating Essence Toner', filtered.join(' | '));
+  await page.selectOption('#pao-filter', 'all');
+  await page.selectOption('#pao-sort', 'name-asc');
+  const byName = await page.locator('#pao-list .step-name').allInnerTexts();
+  check(scenario, 'PAO sort by name', byName[0] === 'Gentle Gel Cleanser', byName.join(' | '));
+  await page.selectOption('#pao-sort', 'days-asc');
+  const paoText = await page.locator('#pao-list').innerText();
+  check(scenario, 'PAO badges show labels', paoText.includes('Fresh') && paoText.includes('Expiring Soon (≤30d)') && paoText.includes('Past PAO'));
+  await page.screenshot({ path: join(OUT, scenario + '-03-pao.png'), fullPage: true });
+
+  // ---- INCI checker ----
+  await page.click('#tab-inci');
+  await page.click('#btn-inci-sample');
+  const groups = await page.locator('#inci-groups .group-item').count();
+  check(scenario, 'INCI sample detects all 13 ruleset groups', groups === 13, 'groups=' + groups);
+  const notesText = await page.locator('#inci-notes').innerText();
+  check(scenario, 'INCI pairing notes shown (retinoid+acids, BPO+vit C, multiple acids)',
+    notesText.includes('Retinoids + AHA/BHA/PHA') && notesText.includes('Benzoyl Peroxide + L-Ascorbic Acid') && notesText.includes('Multiple exfoliating acids'));
+  await page.fill('#inci-input', 'Aqua; Glycerin\nCeramide NP; Panthenol');
+  await page.click('#btn-inci-check');
+  const g2 = await page.locator('#inci-groups .group-item').evaluateAll((els) => els.map((e) => e.dataset.group));
+  check(scenario, 'INCI semicolon/newline parsing + gentle layering', g2.includes('ceramides') && g2.includes('panthenol') && (await page.locator('#inci-notes').innerText()).includes('Gentle layering'), g2.join(','));
+  await page.fill('#inci-input', '');
+  await page.click('#btn-inci-check');
+  check(scenario, 'INCI empty input message', (await page.locator('#inci-empty').innerText()).includes('Paste an INCI list'));
+  await page.click('#btn-inci-sample');
+  await page.screenshot({ path: join(OUT, scenario + '-04-inci.png'), fullPage: true });
+
+  // ---- Backup ----
+  await page.click('#tab-backup');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  const dlName = download.suggestedFilename();
+  const dlPath = join(OUT, scenario + '-' + dlName);
+  await download.saveAs(dlPath);
+  const exported = JSON.parse(await readFile(dlPath, 'utf8'));
+  check(scenario, 'export filename timestamped', /^kbeauty-local-backup-\d{8}-\d{6}\.json$/.test(dlName), dlName);
+  check(scenario, 'export contains routine + inventory', exported.app === 'kbeauty-local' && exported.routines.pm.length === 7 && exported.inventory.length === 3,
+    JSON.stringify({ pm: exported.routines.pm.length, inv: exported.inventory.length }));
+
+  // clear, then restore
+  await page.click('#tab-routine');
+  await page.click('#btn-clear-routine');
+  check(scenario, 'routine cleared', (await page.locator('#count-am').innerText()) === '0');
+  await page.click('#tab-backup');
+  await page.setInputFiles('#import-file', dlPath);
+  await page.waitForFunction(() => document.getElementById('import-status').textContent.includes('Imported'));
+  check(scenario, 'import restores data', (await page.locator('#import-status').innerText()).includes('12 routine steps, 3 PAO products'), await page.locator('#import-status').innerText());
+  await page.click('#tab-routine');
+  check(scenario, 'restored AM steps visible', (await page.locator('#count-am').innerText()) === '5');
+
+  // invalid imports
+  const badJson = join(OUT, scenario + '-bad.json');
+  await writeFile(badJson, '{ this is not json');
+  await page.click('#tab-backup');
+  await page.setInputFiles('#import-file', badJson);
+  await page.waitForSelector('#import-error:not([hidden])');
+  check(scenario, 'invalid JSON shows error', (await page.locator('#import-error').innerText()).includes('not valid JSON'));
+  const badSchema = join(OUT, scenario + '-bad-schema.json');
+  await writeFile(badSchema, JSON.stringify({ app: 'kbeauty-local', schemaVersion: 1, routines: { am: [{ category: 'Lip', name: '' }], pm: [] }, inventory: [{ name: 'X', openedOn: '2026-02-30', pao: '4M' }] }));
+  await page.setInputFiles('#import-file', badSchema);
+  await page.waitForFunction(() => document.getElementById('import-error').textContent.includes('category'));
+  const errText = await page.locator('#import-error').innerText();
+  check(scenario, 'schema violations listed, data unchanged', errText.includes('category') && errText.includes('openedOn') && errText.includes('pao') && errText.includes('not changed'), errText.replace(/\n/g, ' / '));
+  await page.click('#tab-routine');
+  check(scenario, 'data unchanged after failed import', (await page.locator('#count-am').innerText()) === '5');
+  await page.click('#tab-backup');
+  await page.screenshot({ path: join(OUT, scenario + '-05-backup.png'), fullPage: true });
+
+  const cookies = await context.cookies();
+  const lsKeys = await page.evaluate(() => Object.keys(localStorage));
+  check(scenario, 'no cookies set', cookies.length === 0, 'cookies=' + cookies.length);
+  check(scenario, 'only app localStorage key used', lsKeys.length === 1 && lsKeys[0] === 'kbeauty-local:v1', lsKeys.join(','));
+  check(scenario, 'zero console errors/warnings', consoleErrors.length === 0, consoleErrors.join(' || '));
+  check(scenario, 'zero page errors', pageErrors.length === 0, pageErrors.join(' || '));
+  check(scenario, 'zero external network requests', externalRequests.length === 0, externalRequests.join(', '));
+  check(scenario, 'zero failed requests', failedRequests.length === 0, failedRequests.join(', '));
+
+  await context.close();
+  return { consoleErrors, pageErrors, externalRequests };
+}
+
+await mkdir(OUT, { recursive: true });
+const server = await startServer();
+const port = server.address().port;
+const origin = 'http://127.0.0.1:' + port;
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' });
+try {
+  await runScenario(browser, 'desktop-1280x800-root', new URL(origin + '/'), { width: 1280, height: 800 }, false);
+  await runScenario(browser, 'desktop-1280x800-subpath', new URL(origin + '/kbeauty-local/'), { width: 1280, height: 800 }, false);
+  await runScenario(browser, 'mobile-390x844-subpath', new URL(origin + '/kbeauty-local/'), { width: 390, height: 844 }, true);
+} finally {
+  await browser.close();
+  server.close();
+}
+
+const passed = results.filter((r) => r.pass).length;
+const failed = results.length - passed;
+const summary = { total: results.length, passed, failed, results };
+await writeFile(join(OUT, 'browser-verify-results.json'), JSON.stringify(summary, null, 2));
+for (const s of [...new Set(results.map((r) => r.scenario))]) {
+  const rs = results.filter((r) => r.scenario === s);
+  console.log(s + ': ' + rs.filter((r) => r.pass).length + '/' + rs.length + ' checks passed');
+}
+console.log('TOTAL: ' + passed + '/' + results.length + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);
