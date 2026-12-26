@@ -10,6 +10,8 @@ export default defineConfig({
     assetsDir: 'assets',
     sourcemap: false,
     target: 'es2020',
+    // Avoid the modulepreload polyfill's same-origin fetch(), which CSP connect-src 'none' would block.
+    modulePreload: { polyfill: false },
   },
   test: {
     environment: 'node',

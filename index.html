@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
+      content="default-src 'self'; script-src 'self' 'sha256-iCBPXyCNSayvj/rOoejGaTmG6+JmvMbawPwRu80cYPo='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'"
     />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="robots" content="index,follow" />
     <meta name="google-site-verification" content="mxK98tR5WlJCBDQMYTrxXlJ8VPRVt_---oWSYVXvLMU" />
     <meta
@@ -16,6 +17,16 @@
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0b0f14" />
     <link rel="canonical" href="https://jinkimshcn.github.io/kbeauty-local/" />
+    <meta property="og:title" content="K-Beauty Routine &amp; INCI Checker — Free Local Skincare Routine &amp; PAO Tracker" />
+    <meta property="og:description" content="Free, 100% browser-local AM/PM skincare routine builder, product open-date and PAO countdown, and public INCI list reference checker. No sign-up, no tracking." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://jinkimshcn.github.io/kbeauty-local/" />
+    <meta property="og:image" content="https://jinkimshcn.github.io/kbeauty-local/og-card.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="K-Beauty Routine &amp; INCI Checker — Free Local Skincare Routine &amp; PAO Tracker" />
+    <meta name="twitter:description" content="Free, 100% browser-local AM/PM skincare routine builder, product open-date and PAO countdown, and public INCI list reference checker. No sign-up, no tracking." />
+    <meta name="twitter:image" content="https://jinkimshcn.github.io/kbeauty-local/og-card.png" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"K-Beauty Routine & INCI Checker","url":"https://jinkimshcn.github.io/kbeauty-local/","description":"Free, 100% browser-local AM/PM skincare routine builder, product open-date and PAO countdown, and public INCI list reference checker. No sign-up, no tracking.","applicationCategory":"LifestyleApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"isAccessibleForFree":true}</script>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f172a'/%3E%3Cpath d='M9 22V10h4.5a4 4 0 0 1 1.2 7.8L18.5 22h-3.4l-3.3-4H12v4H9zm3-6.5h1.4a1.6 1.6 0 0 0 0-3.2H12v3.2zM20 10h3v12h-3z' fill='%232dd4bf'/%3E%3C/svg%3E" />
     <title>K-Beauty Routine &amp; INCI Checker — Free Local Skincare Routine &amp; PAO Tracker</title>
   </head>
@@ -26,6 +37,9 @@
       <span class="disclaimer-tag">Disclaimer</span>
       <span>For personal routine tracking and general cosmetic reference only. Not medical or dermatological advice.</span>
     </div>
+
+    <div id="status-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+    <div id="alert-live" class="visually-hidden" role="alert"></div>
 
     <header class="site-header">
       <div class="container header-inner">
@@ -51,7 +65,8 @@
       <button class="tab" role="tab" id="tab-backup" aria-controls="panel-backup" aria-selected="false" data-tab="backup" tabindex="-1">Backup (JSON)</button>
     </nav>
 
-    <main id="main" class="container">
+    <main id="main" class="container" tabindex="-1">
+    <div class="toast" id="toast" hidden></div>
       <!-- ROUTINE -->
       <section class="panel" role="tabpanel" id="panel-routine" aria-labelledby="tab-routine">
         <div class="panel-head">
@@ -86,7 +101,7 @@
             <label>Personal notes
               <textarea id="step-notes" rows="2" maxlength="300" placeholder="Optional notes for yourself"></textarea>
             </label>
-            <p class="form-error" id="step-error" role="alert" hidden></p>
+            <p class="form-error" id="step-error" hidden></p>
             <div class="btn-row">
               <button class="btn btn-primary" type="submit" id="step-submit">Add step</button>
               <button class="btn btn-ghost" type="button" id="step-cancel" hidden>Cancel edit</button>
@@ -95,7 +110,7 @@
 
           <div class="card">
             <h3><span id="routine-list-title">AM Routine</span> steps</h3>
-            <ol class="step-list" id="routine-list" aria-live="polite"></ol>
+            <ol class="step-list" id="routine-list"></ol>
             <p class="empty" id="routine-empty">No steps yet. Add a step or load the generic sample routine.</p>
           </div>
         </div>
@@ -110,7 +125,7 @@
           </div>
         </div>
 
-        <div class="stat-row" id="pao-stats" aria-live="polite">
+        <div class="stat-row" id="pao-stats">
           <div class="stat"><span class="stat-num" id="stat-total">0</span><span class="stat-label">Tracked</span></div>
           <div class="stat"><span class="stat-num" id="stat-fresh">0</span><span class="badge badge-fresh">Fresh</span></div>
           <div class="stat"><span class="stat-num" id="stat-soon">0</span><span class="badge badge-soon">Expiring Soon (≤30d)</span></div>
@@ -133,7 +148,7 @@
             <label>Personal notes
               <textarea id="pao-notes" rows="2" maxlength="300" placeholder="Optional"></textarea>
             </label>
-            <p class="form-error" id="pao-error" role="alert" hidden></p>
+            <p class="form-error" id="pao-error" hidden></p>
             <div class="btn-row">
               <button class="btn btn-primary" type="submit" id="pao-submit">Add product</button>
               <button class="btn btn-ghost" type="button" id="pao-cancel" hidden>Cancel edit</button>
@@ -162,7 +177,7 @@
                 </label>
               </div>
             </div>
-            <ul class="pao-list" id="pao-list" aria-live="polite"></ul>
+            <ul class="pao-list" id="pao-list"></ul>
             <p class="empty" id="pao-empty">No products tracked yet.</p>
           </div>
         </div>
@@ -188,7 +203,7 @@
             </div>
           </div>
 
-          <div class="card" id="inci-results" aria-live="polite">
+          <div class="card" id="inci-results">
             <h3>Results</h3>
             <p class="empty" id="inci-empty">Paste a list and select “Check ingredients”.</p>
             <div id="inci-output" hidden>
@@ -220,27 +235,39 @@
             <h3>Export</h3>
             <p class="muted" id="backup-summary"></p>
             <button class="btn btn-primary" type="button" id="btn-export">Export JSON backup</button>
-            <p class="form-ok" id="export-status" role="status"></p>
+            <p class="form-ok" id="export-status"></p>
           </div>
           <div class="card">
             <h3>Import / restore</h3>
             <label for="import-file">Choose a backup .json file</label>
             <input type="file" id="import-file" accept="application/json,.json" />
             <p class="muted small">Import replaces the current routine and PAO inventory after the file passes schema validation.</p>
-            <p class="form-error" id="import-error" role="alert" hidden></p>
-            <p class="form-ok" id="import-status" role="status"></p>
+            <p class="form-error" id="import-error" hidden></p>
+            <p class="form-ok" id="import-status"></p>
           </div>
         </div>
       </section>
     </main>
-
-    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
     <footer class="site-footer">
       <div class="container">
         <p class="footer-disclaimer" id="footer-disclaimer">For personal routine tracking and general cosmetic reference only. Not medical or dermatological advice.</p>
         <p class="muted small">All data is stored only in this browser’s local storage. No cookies, analytics, trackers, or external requests. Clearing browser data removes saved entries — export a JSON backup to keep a copy.</p>
         <p class="muted small">Ingredient group labels and pairing notes come from a self-authored general reference ruleset based on publicly listed INCI names. No third-party ingredient database is used.</p>
+
+        <nav class="sister-nav" aria-label="Sister local tools">
+          <h2>Other local tools</h2>
+          <ul>
+            <li><a href="https://jinkimshcn.github.io/sheetfix-local/?utm_source=kbeauty-local&amp;utm_medium=sister_cta&amp;utm_campaign=footer" target="_blank" rel="noopener noreferrer">SheetFix Local</a></li>
+            <li><a href="https://jinkimshcn.github.io/devclean-local/?utm_source=kbeauty-local&amp;utm_medium=sister_cta&amp;utm_campaign=footer" target="_blank" rel="noopener noreferrer">DevClean Local</a></li>
+            <li><a href="https://jinkimshcn.github.io/imgclean-local/?utm_source=kbeauty-local&amp;utm_medium=sister_cta&amp;utm_campaign=footer" target="_blank" rel="noopener noreferrer">ImgClean Local</a></li>
+            <li><a href="https://jinkimshcn.github.io/pdf-local/?utm_source=kbeauty-local&amp;utm_medium=sister_cta&amp;utm_campaign=footer" target="_blank" rel="noopener noreferrer">PDF Local</a></li>
+            <li><a href="https://jinkimshcn.github.io/qr-local/?utm_source=kbeauty-local&amp;utm_medium=sister_cta&amp;utm_campaign=footer" target="_blank" rel="noopener noreferrer">QR Local</a></li>
+          </ul>
+        </nav>
+        <p class="store-cta-wrap">
+          <a class="store-cta" href="https://jinkim6.gumroad.com/?utm_source=kbeauty-local&amp;utm_medium=footer_cta&amp;utm_campaign=store_home" target="_blank" rel="noopener noreferrer">Gumroad store</a>
+        </p>
       </div>
     </footer>
 

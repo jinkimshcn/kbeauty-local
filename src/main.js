@@ -31,11 +31,32 @@ function persist() {
   if (!saveState(state)) toast('Could not save to local storage (storage may be full or blocked).');
 }
 
+function setLiveText(id, msg) {
+  const node = $(id);
+  node.textContent = '';
+  node.textContent = msg || '';
+}
+function announceStatus(msg) { setLiveText('status-live', msg); }
+function announceAlert(msg) { setLiveText('alert-live', msg); }
+
+function showFieldError(errEl, msg, field) {
+  errEl.textContent = msg;
+  errEl.hidden = false;
+  if (field) field.setAttribute('aria-invalid', 'true');
+  announceAlert(msg);
+}
+function clearFieldError(errEl, field) {
+  errEl.hidden = true;
+  errEl.textContent = '';
+  if (field) field.removeAttribute('aria-invalid');
+}
+
 let toastTimer = null;
 function toast(msg) {
   const el = $('toast');
   el.textContent = msg;
   el.hidden = false;
+  announceStatus(msg);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
 }
@@ -155,7 +176,7 @@ function startStepEdit(id) {
   $('step-form-title').textContent = 'Edit step in ' + routineLabel(activeRoutine);
   $('step-submit').textContent = 'Save changes';
   $('step-cancel').hidden = false;
-  $('step-error').hidden = true;
+  clearFieldError($('step-error'), $('step-name'));
   renderRoutine();
   $('step-name').focus();
 }
@@ -167,7 +188,7 @@ function cancelStepEdit() {
   $('step-form-title').textContent = 'Add step to ' + routineLabel(activeRoutine);
   $('step-submit').textContent = 'Add step';
   $('step-cancel').hidden = true;
-  $('step-error').hidden = true;
+  clearFieldError($('step-error'), $('step-name'));
 }
 $('step-cancel').addEventListener('click', () => { cancelStepEdit(); renderRoutine(); });
 
@@ -176,12 +197,11 @@ $('step-form').addEventListener('submit', (e) => {
   const name = $('step-name').value.trim();
   const err = $('step-error');
   if (!name) {
-    err.textContent = 'Please enter a product name.';
-    err.hidden = false;
+    showFieldError(err, 'Please enter a product name.', $('step-name'));
     $('step-name').focus();
     return;
   }
-  err.hidden = true;
+  clearFieldError(err, $('step-name'));
   const data = {
     category: $('step-category').value,
     name,
@@ -287,7 +307,9 @@ function startPaoEdit(id) {
   $('pao-form-title').textContent = 'Edit product';
   $('pao-submit').textContent = 'Save changes';
   $('pao-cancel').hidden = false;
-  $('pao-error').hidden = true;
+  clearFieldError($('pao-error'), $('pao-name'));
+  $('pao-opened').removeAttribute('aria-invalid');
+  $('pao-duration').removeAttribute('aria-invalid');
   renderPao();
   $('pao-name').focus();
 }
@@ -301,7 +323,9 @@ function cancelPaoEdit() {
   $('pao-form-title').textContent = 'Add product';
   $('pao-submit').textContent = 'Add product';
   $('pao-cancel').hidden = true;
-  $('pao-error').hidden = true;
+  clearFieldError($('pao-error'), $('pao-name'));
+  $('pao-opened').removeAttribute('aria-invalid');
+  $('pao-duration').removeAttribute('aria-invalid');
 }
 $('pao-cancel').addEventListener('click', () => { cancelPaoEdit(); renderPao(); });
 
@@ -316,11 +340,13 @@ $('pao-form').addEventListener('submit', (e) => {
   else if (!isValidISODate(openedOn)) msg = 'Please choose a valid open date.';
   else if (!PAO_OPTIONS.includes(pao)) msg = 'Please choose a PAO duration.';
   if (msg) {
-    err.textContent = msg;
-    err.hidden = false;
+    const field = !name ? $('pao-name') : !isValidISODate(openedOn) ? $('pao-opened') : $('pao-duration');
+    showFieldError(err, msg, field);
     return;
   }
-  err.hidden = true;
+  clearFieldError(err, $('pao-name'));
+  $('pao-opened').removeAttribute('aria-invalid');
+  $('pao-duration').removeAttribute('aria-invalid');
   const data = { name, openedOn, pao, notes: $('pao-notes').value.trim() };
   if (editingPaoId) {
     const idx = state.inventory.findIndex((p) => p.id === editingPaoId);
@@ -346,6 +372,7 @@ function runInciCheck() {
     output.hidden = true;
     empty.hidden = false;
     empty.textContent = 'Paste an INCI list first, then select “Check ingredients”.';
+    announceStatus(empty.textContent);
     return;
   }
   empty.hidden = true;
@@ -353,6 +380,7 @@ function runInciCheck() {
   $('inci-summary').textContent =
     result.tokenCount + ' ingredient' + (result.tokenCount === 1 ? '' : 's') + ' parsed · ' +
     result.detected.length + ' reference group' + (result.detected.length === 1 ? '' : 's') + ' detected.';
+  announceStatus($('inci-summary').textContent);
 
   const groups = $('inci-groups');
   groups.replaceChildren();
@@ -400,6 +428,7 @@ $('btn-inci-clear').addEventListener('click', () => {
   $('inci-output').hidden = true;
   $('inci-empty').hidden = false;
   $('inci-empty').textContent = 'Paste a list and select “Check ingredients”.';
+  announceStatus('INCI input cleared.');
 });
 
 /* ---------------- Backup ---------------- */
@@ -423,6 +452,7 @@ $('btn-export').addEventListener('click', () => {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   $('export-status').textContent = 'Exported ' + name;
+  announceStatus($('export-status').textContent);
 });
 
 $('import-file').addEventListener('change', async (e) => {
@@ -432,12 +462,14 @@ $('import-file').addEventListener('change', async (e) => {
   const okEl = $('import-status');
   errEl.hidden = true;
   okEl.textContent = '';
+  announceAlert('');
   if (!file) return;
   const fail = (errors) => {
     errEl.replaceChildren(el('strong', { text: 'Import failed. Your current data was not changed.' }));
     errEl.append(el('ul', {}, errors.slice(0, 10).map((m) => el('li', { text: m }))));
     if (errors.length > 10) errEl.append(el('div', { text: '…and ' + (errors.length - 10) + ' more.' }));
     errEl.hidden = false;
+    announceAlert('Import failed. Your current data was not changed.');
     input.value = '';
   };
   if (file.size > MAX_IMPORT_BYTES) {
@@ -465,6 +497,7 @@ $('import-file').addEventListener('change', async (e) => {
   renderBackupSummary();
   const steps = state.routines.am.length + state.routines.pm.length;
   okEl.textContent = 'Imported ' + file.name + ': ' + steps + ' routine steps, ' + state.inventory.length + ' PAO products restored.';
+  announceStatus(okEl.textContent);
   input.value = '';
 });
 
