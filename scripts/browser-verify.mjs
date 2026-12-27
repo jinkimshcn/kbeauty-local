@@ -11,26 +11,14 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(ROOT, 'dist');
 const OUT = join(ROOT, 'verify-output');
 const DISCLAIMER = 'For personal routine tracking and general cosmetic reference only. Not medical or dermatological advice.';
-const KR_RESULT = 'https://jinkim6.gumroad.com/l/2027-kr-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=result_cta&utm_campaign=annual_calendar_free&utm_content=kr';
-const KR_FOOTER = 'https://jinkim6.gumroad.com/l/2027-kr-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=annual_calendar_free&utm_content=kr';
 const EN_RESULT = 'https://jinkim6.gumroad.com/l/2027-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=result_cta&utm_campaign=annual_calendar_free&utm_content=en';
 const EN_FOOTER = 'https://jinkim6.gumroad.com/l/2027-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=annual_calendar_free&utm_content=en';
-const KR_COPY = {
-  resultTitle: '2027 무료 연간 캘린더 ($0+)',
-  resultButton: '무료 스타터 받기 ($0+)',
-  footerButton: '2027 무료 연간 캘린더 ($0+)',
-};
 const EN_COPY = {
   resultTitle: '2027 Free Annual Calendar ($0+)',
   resultButton: 'Get the free starter ($0+)',
   footerButton: '2027 Free Annual Calendar ($0+)',
 };
-
-function expectedCta(lang) {
-  return lang === 'en'
-    ? { result: EN_RESULT, footer: EN_FOOTER, copy: EN_COPY }
-    : { result: KR_RESULT, footer: KR_FOOTER, copy: KR_COPY };
-}
+const HANGUL = /[\u3131-\u318E\uAC00-\uD7A3]/;
 
 function isStoreHome(href) {
   try {
@@ -111,8 +99,7 @@ function check(scenario, name, cond, detail = '') {
   if (!cond) console.log('  FAIL [' + scenario + '] ' + name + (detail ? ' — ' + detail : ''));
 }
 
-async function runScenario(browser, scenario, baseUrl, viewport, mobile, lang = 'kr') {
-  const expected = expectedCta(lang);
+async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
   const context = await browser.newContext({ viewport, acceptDownloads: true, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1 });
   const page = await context.newPage();
   const consoleErrors = [];
@@ -156,11 +143,16 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile, lang = 
   const sisterHrefs = await page.locator('.sister-nav a').evaluateAll((els) => els.map((a) => a.href));
   check(scenario, 'five sister tool links', sisterHrefs.length === 5, sisterHrefs.join(' | '));
   const storeHref = await page.locator('.store-cta').getAttribute('href');
-  check(scenario, 'Gumroad footer $0+ starter URL', storeHref === expected.footer, storeHref || '');
-  check(scenario, 'footer CTA copy matches language', (await page.locator('.store-cta').innerText()) === expected.copy.footerButton, await page.locator('.store-cta').innerText());
+  check(scenario, 'Gumroad footer $0+ starter URL', storeHref === EN_FOOTER, storeHref || '');
+  check(scenario, 'footer CTA copy is English', (await page.locator('.store-cta').innerText()) === EN_COPY.footerButton, await page.locator('.store-cta').innerText());
   const gumroadHrefs = await page.locator('a[href*="gumroad.com"]').evaluateAll((els) => els.map((a) => a.href));
   check(scenario, 'zero store-home Gumroad links', gumroadHrefs.every((href) => !isStoreHome(href)), gumroadHrefs.join(' | '));
-  check(scenario, 'every Gumroad link is the language-matched $0+ starter', gumroadHrefs.length >= 1 && gumroadHrefs.every((href) => href === expected.footer || href === expected.result), gumroadHrefs.join(' | '));
+  check(scenario, 'zero KR Gumroad starter slugs', gumroadHrefs.every((href) => !href.includes('2027-kr-free-annual-calendar-sheets')), gumroadHrefs.join(' | '));
+  check(scenario, 'every Gumroad link is the English $0+ starter', gumroadHrefs.length >= 1 && gumroadHrefs.every((href) => href === EN_FOOTER || href === EN_RESULT), gumroadHrefs.join(' | '));
+  check(scenario, 'no KR/EN language toggle', (await page.locator('#lang-switch, #lang-ko, #lang-en').count()) === 0);
+  const pageText = await page.locator('body').innerText();
+  check(scenario, 'zero Korean characters in rendered page', !HANGUL.test(pageText), pageText.match(HANGUL)?.[0] || '');
+  check(scenario, 'html lang is en', (await page.getAttribute('html', 'lang')) === 'en');
   const affiliateHrefs = await page.locator('a[href]').evaluateAll((els) => els.map((a) => a.href).filter((href) => /coupang|amzn\.to|amazon\.[a-z.]+\/.*tag=|shareasale|awin|rakuten|clickbank|partnerize|impact\.com/i.test(href)));
   check(scenario, 'zero affiliate links', affiliateHrefs.length === 0, affiliateHrefs.join(' | '));
   const outboundRel = await page.locator('a[href^="https://"]').evaluateAll((els) => els.every((a) => a.rel.includes('noopener') && a.rel.includes('noreferrer')));
@@ -183,7 +175,7 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile, lang = 
   check(scenario, 'no horizontal overflow', overflow <= 0, 'overflow=' + overflow + 'px');
   if (mobile) {
     const smallTargets = await page.evaluate(() => {
-      const nodes = [...document.querySelectorAll('.tab, .subtab, .btn, .icon-btn, .sister-nav a, .store-cta, .result-cta, .lang-btn')];
+      const nodes = [...document.querySelectorAll('.tab, .subtab, .btn, .icon-btn, .sister-nav a, .store-cta, .result-cta')];
       return nodes.filter((n) => {
         const r = n.getBoundingClientRect();
         return r.width > 0 && r.height > 0 && (r.height < 44 || r.width < 44);
@@ -288,8 +280,8 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile, lang = 
   const paoText = await page.locator('#pao-list').innerText();
   check(scenario, 'PAO badges show labels', paoText.includes('Fresh') && paoText.includes('Expiring Soon (≤30d)') && paoText.includes('Past PAO'));
   check(scenario, 'PAO result CTA visible after inventory output', await page.locator('#pao-starter-cta').isVisible());
-  check(scenario, 'PAO result CTA URL', (await page.locator('#pao-starter-link').getAttribute('href')) === expected.result, await page.locator('#pao-starter-link').getAttribute('href'));
-  check(scenario, 'PAO result CTA copy', (await page.locator('#pao-starter-link').innerText()) === expected.copy.resultButton);
+  check(scenario, 'PAO result CTA URL', (await page.locator('#pao-starter-link').getAttribute('href')) === EN_RESULT, await page.locator('#pao-starter-link').getAttribute('href'));
+  check(scenario, 'PAO result CTA copy', (await page.locator('#pao-starter-link').innerText()) === EN_COPY.resultButton);
   await page.screenshot({ path: join(OUT, scenario + '-03-pao.png'), fullPage: true });
 
   // ---- INCI checker ----
@@ -309,20 +301,11 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile, lang = 
   check(scenario, 'INCI empty input message', (await page.locator('#inci-empty').innerText()).includes('Paste an INCI list'));
   await page.click('#btn-inci-sample');
   check(scenario, 'INCI result CTA visible after result output', await page.locator('#inci-starter-cta').isVisible());
-  check(scenario, 'INCI result CTA URL', (await page.locator('#inci-starter-link').getAttribute('href')) === expected.result, await page.locator('#inci-starter-link').getAttribute('href'));
-  check(scenario, 'INCI result CTA copy', (await page.locator('#inci-starter-title').innerText()) === expected.copy.resultTitle);
+  check(scenario, 'INCI result CTA URL', (await page.locator('#inci-starter-link').getAttribute('href')) === EN_RESULT, await page.locator('#inci-starter-link').getAttribute('href'));
+  check(scenario, 'INCI result CTA copy', (await page.locator('#inci-starter-title').innerText()) === EN_COPY.resultTitle);
+  const inciPageText = await page.locator('body').innerText();
+  check(scenario, 'zero Korean characters after INCI result CTA', !HANGUL.test(inciPageText), inciPageText.match(HANGUL)?.[0] || '');
   await page.screenshot({ path: join(OUT, scenario + '-04-inci.png'), fullPage: true });
-
-  const otherLang = lang === 'en' ? 'kr' : 'en';
-  const other = expectedCta(otherLang);
-  await page.click(otherLang === 'en' ? '#lang-en' : '#lang-ko');
-  check(scenario, 'toggle switches footer CTA URL', (await page.locator('.store-cta').getAttribute('href')) === other.footer, await page.locator('.store-cta').getAttribute('href'));
-  check(scenario, 'toggle switches footer CTA copy', (await page.locator('.store-cta').innerText()) === other.copy.footerButton);
-  check(scenario, 'toggle switches INCI result CTA URL', (await page.locator('#inci-starter-link').getAttribute('href')) === other.result);
-  check(scenario, 'toggle switches INCI result CTA copy', (await page.locator('#inci-starter-link').innerText()) === other.copy.resultButton);
-  await page.click(lang === 'en' ? '#lang-en' : '#lang-ko');
-  check(scenario, 'toggle back restores original footer CTA URL', (await page.locator('.store-cta').getAttribute('href')) === expected.footer);
-  check(scenario, 'toggle back restores original result CTA URL', (await page.locator('#inci-starter-link').getAttribute('href')) === expected.result);
 
   // ---- Backup ----
   await page.click('#tab-backup');
@@ -383,12 +366,12 @@ const port = server.address().port;
 const origin = 'http://127.0.0.1:' + port;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' });
 try {
-  await runScenario(browser, 'desktop-1280x800-root-kr', new URL(origin + '/'), { width: 1280, height: 800 }, false, 'kr');
-  await runScenario(browser, 'desktop-1280x800-root-en', new URL(origin + '/?lang=en'), { width: 1280, height: 800 }, false, 'en');
-  await runScenario(browser, 'desktop-1280x800-subpath-kr', new URL(origin + '/kbeauty-local/'), { width: 1280, height: 800 }, false, 'kr');
-  await runScenario(browser, 'desktop-1280x800-subpath-en', new URL(origin + '/kbeauty-local/?lang=en'), { width: 1280, height: 800 }, false, 'en');
-  await runScenario(browser, 'mobile-390x844-subpath-kr', new URL(origin + '/kbeauty-local/'), { width: 390, height: 844 }, true, 'kr');
-  await runScenario(browser, 'mobile-390x844-subpath-en', new URL(origin + '/kbeauty-local/?lang=en'), { width: 390, height: 844 }, true, 'en');
+  await runScenario(browser, 'desktop-1280x800-root', new URL(origin + '/'), { width: 1280, height: 800 }, false);
+  await runScenario(browser, 'desktop-1280x800-root-lang-en', new URL(origin + '/?lang=en'), { width: 1280, height: 800 }, false);
+  await runScenario(browser, 'desktop-1280x800-subpath', new URL(origin + '/kbeauty-local/'), { width: 1280, height: 800 }, false);
+  await runScenario(browser, 'desktop-1280x800-subpath-lang-en', new URL(origin + '/kbeauty-local/?lang=en'), { width: 1280, height: 800 }, false);
+  await runScenario(browser, 'mobile-390x844-subpath', new URL(origin + '/kbeauty-local/'), { width: 390, height: 844 }, true);
+  await runScenario(browser, 'mobile-390x844-subpath-lang-en', new URL(origin + '/kbeauty-local/?lang=en'), { width: 390, height: 844 }, true);
 } finally {
   await browser.close();
   server.close();

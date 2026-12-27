@@ -64,14 +64,6 @@ body {
 }
 h1 { font-size: 21px; margin: 0; letter-spacing: -.01em; }
 .tagline { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
-.header-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-.lang-switch { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; background: var(--bg-elev); }
-.lang-btn {
-  font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; border: none;
-  min-width: var(--target-size); min-height: var(--target-size); padding: 8px 12px;
-  background: transparent; color: var(--muted);
-}
-.lang-btn[aria-pressed="true"] { background: #1d2a38; color: var(--accent); }
 .pill-row { list-style: none; display: flex; gap: 8px; margin: 0; padding: 0; flex-wrap: wrap; }
 .pill { font-size: 12px; border: 1px solid var(--border-strong); border-radius: 999px; padding: 3px 10px; color: var(--muted); background: var(--bg-elev); }
 .pill-ok { color: var(--accent); border-color: #115e59; }

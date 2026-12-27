@@ -18,8 +18,6 @@ import {
   exportFilename,
   MAX_IMPORT_BYTES,
 } from './lib/schema.js';
-import { CTA_COPY, detectCtaLang, starterHref } from './lib/gumroadCta.js';
-
 const $ = (id) => document.getElementById(id);
 
 const loaded = loadState();
@@ -27,35 +25,6 @@ let state = loaded.state;
 let activeRoutine = 'am';
 let editingStepId = null;
 let editingPaoId = null;
-let ctaLang = detectCtaLang(window.location.search);
-
-function applyCtaLang(lang, persistUrl = false) {
-  ctaLang = lang === 'en' ? 'en' : 'kr';
-  const copy = CTA_COPY[ctaLang];
-  const resultHref = starterHref(ctaLang, 'result_cta');
-  const footerHref = starterHref(ctaLang, 'footer_cta');
-  $('lang-switch').setAttribute('aria-label', copy.langSwitchAria);
-  $('lang-ko').setAttribute('aria-pressed', String(ctaLang === 'kr'));
-  $('lang-en').setAttribute('aria-pressed', String(ctaLang === 'en'));
-  for (const prefix of ['pao', 'inci']) {
-    $(prefix + '-starter-title').textContent = copy.resultTitle;
-    $(prefix + '-starter-body').textContent = copy.resultBody;
-    const link = $(prefix + '-starter-link');
-    link.setAttribute('href', resultHref);
-    link.textContent = copy.resultButton;
-  }
-  const footer = $('footer-starter-link');
-  footer.setAttribute('href', footerHref);
-  footer.textContent = copy.footerButton;
-  if (persistUrl) {
-    const url = new URL(window.location.href);
-    url.searchParams.set('lang', ctaLang === 'en' ? 'en' : 'ko');
-    history.replaceState({}, '', url);
-  }
-}
-
-$('lang-ko').addEventListener('click', () => applyCtaLang('kr', true));
-$('lang-en').addEventListener('click', () => applyCtaLang('en', true));
 
 function persist() {
   if (!saveState(state)) toast('Could not save to local storage (storage may be full or blocked).');
@@ -541,7 +510,6 @@ fillSelect($('step-frequency'), FREQUENCIES);
 fillSelect($('pao-duration'), PAO_OPTIONS);
 $('pao-duration').value = '12M';
 $('pao-opened').value = todayISO();
-applyCtaLang(ctaLang);
 renderRoutine();
 renderPao();
 renderBackupSummary();
