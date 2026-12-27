@@ -11,6 +11,51 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(ROOT, 'dist');
 const OUT = join(ROOT, 'verify-output');
 const DISCLAIMER = 'For personal routine tracking and general cosmetic reference only. Not medical or dermatological advice.';
+const KR_RESULT = 'https://jinkim6.gumroad.com/l/2027-kr-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=result_cta&utm_campaign=annual_calendar_free&utm_content=kr';
+const KR_FOOTER = 'https://jinkim6.gumroad.com/l/2027-kr-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=annual_calendar_free&utm_content=kr';
+const EN_RESULT = 'https://jinkim6.gumroad.com/l/2027-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=result_cta&utm_campaign=annual_calendar_free&utm_content=en';
+const EN_FOOTER = 'https://jinkim6.gumroad.com/l/2027-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=annual_calendar_free&utm_content=en';
+const KR_COPY = {
+  resultTitle: '2027 무료 연간 캘린더 ($0+)',
+  resultButton: '무료 스타터 받기 ($0+)',
+  footerButton: '2027 무료 연간 캘린더 ($0+)',
+};
+const EN_COPY = {
+  resultTitle: '2027 Free Annual Calendar ($0+)',
+  resultButton: 'Get the free starter ($0+)',
+  footerButton: '2027 Free Annual Calendar ($0+)',
+};
+
+function expectedCta(lang) {
+  return lang === 'en'
+    ? { result: EN_RESULT, footer: EN_FOOTER, copy: EN_COPY }
+    : { result: KR_RESULT, footer: KR_FOOTER, copy: KR_COPY };
+}
+
+function isStoreHome(href) {
+  try {
+    const url = new URL(href);
+    return url.hostname === 'jinkim6.gumroad.com' && (url.pathname === '/' || url.pathname === '');
+  } catch {
+    return false;
+  }
+}
+
+async function measureCls(page) {
+  return page.evaluate(() => new Promise((resolve) => {
+    let cls = 0;
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (!entry.hadRecentInput) cls += entry.value;
+      }
+    });
+    observer.observe({ type: 'layout-shift', buffered: true });
+    setTimeout(() => {
+      observer.disconnect();
+      resolve(cls);
+    }, 500);
+  }));
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -66,7 +111,8 @@ function check(scenario, name, cond, detail = '') {
   if (!cond) console.log('  FAIL [' + scenario + '] ' + name + (detail ? ' — ' + detail : ''));
 }
 
-async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
+async function runScenario(browser, scenario, baseUrl, viewport, mobile, lang = 'kr') {
+  const expected = expectedCta(lang);
   const context = await browser.newContext({ viewport, acceptDownloads: true, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1 });
   const page = await context.newPage();
   const consoleErrors = [];
@@ -84,6 +130,9 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
 
   const resp = await page.goto(baseUrl.href, { waitUntil: 'networkidle' });
   check(scenario, 'HTTP 200', resp.status() === 200, String(resp.status()));
+  const cls = await measureCls(page);
+  check(scenario, 'CLS < 0.05', cls < 0.05, 'cls=' + cls);
+  results[results.length - 1].cls = cls;
   check(scenario, 'robots meta index,follow', (await page.getAttribute('meta[name="robots"]', 'content')) === 'index,follow');
   check(scenario, 'GSC verification meta', (await page.getAttribute('meta[name="google-site-verification"]', 'content')) === 'mxK98tR5WlJCBDQMYTrxXlJ8VPRVt_---oWSYVXvLMU');
   check(scenario, 'referrer policy meta', (await page.getAttribute('meta[name="referrer"]', 'content')) === 'strict-origin-when-cross-origin');
@@ -107,7 +156,13 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
   const sisterHrefs = await page.locator('.sister-nav a').evaluateAll((els) => els.map((a) => a.href));
   check(scenario, 'five sister tool links', sisterHrefs.length === 5, sisterHrefs.join(' | '));
   const storeHref = await page.locator('.store-cta').getAttribute('href');
-  check(scenario, 'Gumroad footer UTM', storeHref === 'https://jinkim6.gumroad.com/?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=store_home', storeHref || '');
+  check(scenario, 'Gumroad footer $0+ starter URL', storeHref === expected.footer, storeHref || '');
+  check(scenario, 'footer CTA copy matches language', (await page.locator('.store-cta').innerText()) === expected.copy.footerButton, await page.locator('.store-cta').innerText());
+  const gumroadHrefs = await page.locator('a[href*="gumroad.com"]').evaluateAll((els) => els.map((a) => a.href));
+  check(scenario, 'zero store-home Gumroad links', gumroadHrefs.every((href) => !isStoreHome(href)), gumroadHrefs.join(' | '));
+  check(scenario, 'every Gumroad link is the language-matched $0+ starter', gumroadHrefs.length >= 1 && gumroadHrefs.every((href) => href === expected.footer || href === expected.result), gumroadHrefs.join(' | '));
+  const affiliateHrefs = await page.locator('a[href]').evaluateAll((els) => els.map((a) => a.href).filter((href) => /coupang|amzn\.to|amazon\.[a-z.]+\/.*tag=|shareasale|awin|rakuten|clickbank|partnerize|impact\.com/i.test(href)));
+  check(scenario, 'zero affiliate links', affiliateHrefs.length === 0, affiliateHrefs.join(' | '));
   const outboundRel = await page.locator('a[href^="https://"]').evaluateAll((els) => els.every((a) => a.rel.includes('noopener') && a.rel.includes('noreferrer')));
   check(scenario, 'outbound links use noopener noreferrer', outboundRel);
   const ogCard = await context.request.get(new URL('og-card.png', baseUrl).href);
@@ -128,7 +183,7 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
   check(scenario, 'no horizontal overflow', overflow <= 0, 'overflow=' + overflow + 'px');
   if (mobile) {
     const smallTargets = await page.evaluate(() => {
-      const nodes = [...document.querySelectorAll('.tab, .subtab, .btn, .icon-btn, .sister-nav a, .store-cta')];
+      const nodes = [...document.querySelectorAll('.tab, .subtab, .btn, .icon-btn, .sister-nav a, .store-cta, .result-cta, .lang-btn')];
       return nodes.filter((n) => {
         const r = n.getBoundingClientRect();
         return r.width > 0 && r.height > 0 && (r.height < 44 || r.width < 44);
@@ -232,6 +287,9 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
   await page.selectOption('#pao-sort', 'days-asc');
   const paoText = await page.locator('#pao-list').innerText();
   check(scenario, 'PAO badges show labels', paoText.includes('Fresh') && paoText.includes('Expiring Soon (≤30d)') && paoText.includes('Past PAO'));
+  check(scenario, 'PAO result CTA visible after inventory output', await page.locator('#pao-starter-cta').isVisible());
+  check(scenario, 'PAO result CTA URL', (await page.locator('#pao-starter-link').getAttribute('href')) === expected.result, await page.locator('#pao-starter-link').getAttribute('href'));
+  check(scenario, 'PAO result CTA copy', (await page.locator('#pao-starter-link').innerText()) === expected.copy.resultButton);
   await page.screenshot({ path: join(OUT, scenario + '-03-pao.png'), fullPage: true });
 
   // ---- INCI checker ----
@@ -250,7 +308,21 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
   await page.click('#btn-inci-check');
   check(scenario, 'INCI empty input message', (await page.locator('#inci-empty').innerText()).includes('Paste an INCI list'));
   await page.click('#btn-inci-sample');
+  check(scenario, 'INCI result CTA visible after result output', await page.locator('#inci-starter-cta').isVisible());
+  check(scenario, 'INCI result CTA URL', (await page.locator('#inci-starter-link').getAttribute('href')) === expected.result, await page.locator('#inci-starter-link').getAttribute('href'));
+  check(scenario, 'INCI result CTA copy', (await page.locator('#inci-starter-title').innerText()) === expected.copy.resultTitle);
   await page.screenshot({ path: join(OUT, scenario + '-04-inci.png'), fullPage: true });
+
+  const otherLang = lang === 'en' ? 'kr' : 'en';
+  const other = expectedCta(otherLang);
+  await page.click(otherLang === 'en' ? '#lang-en' : '#lang-ko');
+  check(scenario, 'toggle switches footer CTA URL', (await page.locator('.store-cta').getAttribute('href')) === other.footer, await page.locator('.store-cta').getAttribute('href'));
+  check(scenario, 'toggle switches footer CTA copy', (await page.locator('.store-cta').innerText()) === other.copy.footerButton);
+  check(scenario, 'toggle switches INCI result CTA URL', (await page.locator('#inci-starter-link').getAttribute('href')) === other.result);
+  check(scenario, 'toggle switches INCI result CTA copy', (await page.locator('#inci-starter-link').innerText()) === other.copy.resultButton);
+  await page.click(lang === 'en' ? '#lang-en' : '#lang-ko');
+  check(scenario, 'toggle back restores original footer CTA URL', (await page.locator('.store-cta').getAttribute('href')) === expected.footer);
+  check(scenario, 'toggle back restores original result CTA URL', (await page.locator('#inci-starter-link').getAttribute('href')) === expected.result);
 
   // ---- Backup ----
   await page.click('#tab-backup');
@@ -311,9 +383,12 @@ const port = server.address().port;
 const origin = 'http://127.0.0.1:' + port;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' });
 try {
-  await runScenario(browser, 'desktop-1280x800-root', new URL(origin + '/'), { width: 1280, height: 800 }, false);
-  await runScenario(browser, 'desktop-1280x800-subpath', new URL(origin + '/kbeauty-local/'), { width: 1280, height: 800 }, false);
-  await runScenario(browser, 'mobile-390x844-subpath', new URL(origin + '/kbeauty-local/'), { width: 390, height: 844 }, true);
+  await runScenario(browser, 'desktop-1280x800-root-kr', new URL(origin + '/'), { width: 1280, height: 800 }, false, 'kr');
+  await runScenario(browser, 'desktop-1280x800-root-en', new URL(origin + '/?lang=en'), { width: 1280, height: 800 }, false, 'en');
+  await runScenario(browser, 'desktop-1280x800-subpath-kr', new URL(origin + '/kbeauty-local/'), { width: 1280, height: 800 }, false, 'kr');
+  await runScenario(browser, 'desktop-1280x800-subpath-en', new URL(origin + '/kbeauty-local/?lang=en'), { width: 1280, height: 800 }, false, 'en');
+  await runScenario(browser, 'mobile-390x844-subpath-kr', new URL(origin + '/kbeauty-local/'), { width: 390, height: 844 }, true, 'kr');
+  await runScenario(browser, 'mobile-390x844-subpath-en', new URL(origin + '/kbeauty-local/?lang=en'), { width: 390, height: 844 }, true, 'en');
 } finally {
   await browser.close();
   server.close();
@@ -321,11 +396,13 @@ try {
 
 const passed = results.filter((r) => r.pass).length;
 const failed = results.length - passed;
-const summary = { total: results.length, passed, failed, results };
+const clsByScenario = Object.fromEntries(results.filter((r) => r.name === 'CLS < 0.05').map((r) => [r.scenario, r.cls]));
+const summary = { total: results.length, passed, failed, clsByScenario, results };
 await writeFile(join(OUT, 'browser-verify-results.json'), JSON.stringify(summary, null, 2));
 for (const s of [...new Set(results.map((r) => r.scenario))]) {
   const rs = results.filter((r) => r.scenario === s);
   console.log(s + ': ' + rs.filter((r) => r.pass).length + '/' + rs.length + ' checks passed');
 }
 console.log('TOTAL: ' + passed + '/' + results.length + ' passed, ' + failed + ' failed');
+for (const [scenario, cls] of Object.entries(clsByScenario)) console.log('CLS ' + scenario + ': ' + cls);
 process.exit(failed ? 1 : 0);
