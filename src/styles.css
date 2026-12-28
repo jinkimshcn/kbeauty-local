@@ -204,13 +204,19 @@ summary { cursor: pointer; color: var(--muted); font-size: 13px; min-height: var
 .sister-nav { margin-top: 18px; }
 .sister-nav h2 { font-size: 15px; margin: 0 0 10px; }
 .sister-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.sister-nav a, .store-cta {
+.sister-nav a, .store-cta, .result-cta {
   display: inline-flex; align-items: center; min-height: var(--target-size); padding: 8px 12px;
   color: var(--accent); text-decoration: none; border: 1px solid var(--border-strong); border-radius: 7px;
   background: var(--bg-elev);
 }
-.sister-nav a:hover, .store-cta:hover { border-color: var(--accent); }
+.sister-nav a:hover, .store-cta:hover, .result-cta:hover { border-color: var(--accent); }
 .store-cta-wrap { margin: 14px 0 0; }
+.starter-cta {
+  margin-top: 16px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.starter-cta-title { font-weight: 700; margin: 0 0 6px; }
+.starter-cta .result-cta { margin-top: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -230,5 +236,5 @@ summary { cursor: pointer; color: var(--muted); font-size: 13px; min-height: var
   .pao-item .step-actions { padding-left: 0; }
   .tab { padding: 10px 10px; font-size: 14px; min-height: var(--target-size); }
   .sister-nav ul { flex-direction: column; }
-  .sister-nav a, .store-cta { width: 100%; }
+  .sister-nav a, .store-cta, .result-cta { width: 100%; }
 }

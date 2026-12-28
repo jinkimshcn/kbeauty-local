@@ -18,7 +18,6 @@ import {
   exportFilename,
   MAX_IMPORT_BYTES,
 } from './lib/schema.js';
-
 const $ = (id) => document.getElementById(id);
 
 const loaded = loadState();
@@ -283,6 +282,7 @@ function renderPao() {
     ]);
     ul.append(el('li', { class: 'pao-item pao-item-' + item.status + (item.id === editingPaoId ? ' is-editing' : ''), 'data-pao-id': item.id, 'data-status': item.status }, [details, actions]));
   }
+  $('pao-starter-cta').hidden = state.inventory.length === 0;
 }
 $('pao-filter').addEventListener('change', renderPao);
 $('pao-sort').addEventListener('change', renderPao);
@@ -372,11 +372,13 @@ function runInciCheck() {
     output.hidden = true;
     empty.hidden = false;
     empty.textContent = 'Paste an INCI list first, then select “Check ingredients”.';
+    $('inci-starter-cta').hidden = true;
     announceStatus(empty.textContent);
     return;
   }
   empty.hidden = true;
   output.hidden = false;
+  $('inci-starter-cta').hidden = false;
   $('inci-summary').textContent =
     result.tokenCount + ' ingredient' + (result.tokenCount === 1 ? '' : 's') + ' parsed · ' +
     result.detected.length + ' reference group' + (result.detected.length === 1 ? '' : 's') + ' detected.';
@@ -426,6 +428,7 @@ $('btn-inci-sample').addEventListener('click', () => {
 $('btn-inci-clear').addEventListener('click', () => {
   $('inci-input').value = '';
   $('inci-output').hidden = true;
+  $('inci-starter-cta').hidden = true;
   $('inci-empty').hidden = false;
   $('inci-empty').textContent = 'Paste a list and select “Check ingredients”.';
   announceStatus('INCI input cleared.');

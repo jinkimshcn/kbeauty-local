@@ -68,16 +68,20 @@ const ALLOWED_HTTPS = [
   'https://jinkimshcn.github.io/qr-local/',
   'https://www.w3.org/',
   'https://schema.org',
-  'https://jinkim6.gumroad.com/?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=store_home',
+  'https://jinkim6.gumroad.com/l/2027-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=result_cta&utm_campaign=annual_calendar_free&utm_content=en',
+  'https://jinkim6.gumroad.com/l/2027-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=annual_calendar_free&utm_content=en',
+  'https://jinkim6.gumroad.com/l/',
 ];
 
 const FORBIDDEN_EXTERNAL = [
-  /https?:\/\/(?!jinkimshcn\.github\.io\/(?:kbeauty-local|sheetfix-local|devclean-local|imgclean-local|pdf-local|qr-local)\/|www\.w3\.org\/|schema\.org|jinkim6\.gumroad\.com\/\?utm_source=kbeauty-local&(?:amp;)?utm_medium=footer_cta&(?:amp;)?utm_campaign=store_home)/i,
+  /https?:\/\/(?!jinkimshcn\.github\.io\/(?:kbeauty-local|sheetfix-local|devclean-local|imgclean-local|pdf-local|qr-local)\/|www\.w3\.org\/|schema\.org|jinkim6\.gumroad\.com\/l\/(?:2027-free-annual-calendar-sheets|['"?]|$))/i,
   /\/\/(cdn|unpkg|cdnjs|fonts\.googleapis|fonts\.gstatic|ajax\.googleapis)/i,
   /fonts\.googleapis|fonts\.gstatic/i,
   /google-analytics|googletagmanager|gtag\(|\bga\(|facebook\.net|fbq\(|hotjar|mixpanel|segment\.(com|io)|amplitude|clarity\.ms|plausible|umami/i,
   /coupang|link\.coupang|amzn\.to|amazon\.[a-z.]+\/[^\s"']*tag=|shareasale|awin|rakuten|clickbank|partnerize|impact\.com/i,
-  /gumroad\.com\/l\//i,
+  /https?:\/\/jinkim6\.gumroad\.com\/?(?:\?|$|")/i,
+  /gumroad\.com\/l\/(?!2027-free-annual-calendar-sheets|['"]|$)/i,
+  /2027-kr-free-annual-calendar-sheets/i,
   /document\.cookie/i,
   /navigator\.sendBeacon/i,
   /XMLHttpRequest|\bfetch\s*\(|new WebSocket|EventSource/i,
@@ -122,9 +126,13 @@ describe('legal compliance: content scan of src/ and index.html', () => {
     expect(findHits(FORBIDDEN_EXTERNAL, 'https://fonts.googleapis.com/css').length).toBeGreaterThan(0);
     expect(findHits(FORBIDDEN_EXTERNAL, '<link rel="canonical" href="https://jinkimshcn.github.io/kbeauty-local/" />').length).toBe(0);
     expect(findHits(FORBIDDEN_EXTERNAL, 'https://jinkimshcn.github.io/sheetfix-local/?utm_source=kbeauty-local&utm_medium=sister_cta&utm_campaign=footer').length).toBe(0);
-    expect(findHits(FORBIDDEN_EXTERNAL, 'https://jinkim6.gumroad.com/?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=store_home').length).toBe(0);
+    expect(findHits(FORBIDDEN_EXTERNAL, 'https://jinkim6.gumroad.com/l/2027-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=result_cta&utm_campaign=annual_calendar_free&utm_content=en').length).toBe(0);
+    expect(findHits(FORBIDDEN_EXTERNAL, 'https://jinkim6.gumroad.com/l/2027-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=annual_calendar_free&utm_content=en').length).toBe(0);
     expect(findHits(FORBIDDEN_EXTERNAL, '{"@context":"https://schema.org"}').length).toBe(0);
+    expect(findHits(FORBIDDEN_EXTERNAL, 'https://jinkim6.gumroad.com/?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=store_home').length).toBeGreaterThan(0);
+    expect(findHits(FORBIDDEN_EXTERNAL, 'https://jinkim6.gumroad.com/l/2027-kr-free-annual-calendar-sheets?utm_source=kbeauty-local&utm_medium=footer_cta&utm_campaign=annual_calendar_free&utm_content=kr').length).toBeGreaterThan(0);
     expect(findHits(FORBIDDEN_EXTERNAL, 'https://jinkim6.gumroad.com/l/some-product').length).toBeGreaterThan(0);
+    expect(findHits(FORBIDDEN_EXTERNAL, "'https://jinkim6.gumroad.com/l/' + slug").length).toBe(0);
   });
 
   it('contains zero forbidden medical/efficacy terms', () => {
@@ -179,7 +187,7 @@ describe('legal compliance: content scan of src/ and index.html', () => {
 });
 
 describe('legal compliance: approved outbound navigation only', () => {
-  it('links the five sister tools and the Gumroad store with noopener noreferrer', () => {
+  it('links the five sister tools and the $0+ free starter with noopener noreferrer', () => {
     const sisters = [
       'https://jinkimshcn.github.io/sheetfix-local/',
       'https://jinkimshcn.github.io/devclean-local/',
@@ -190,14 +198,43 @@ describe('legal compliance: approved outbound navigation only', () => {
     for (const href of sisters) {
       expect(html).toContain(href);
     }
-    expect(html).toContain('https://jinkim6.gumroad.com/?utm_source=kbeauty-local&amp;utm_medium=footer_cta&amp;utm_campaign=store_home');
+    expect(html).toContain('https://jinkim6.gumroad.com/l/2027-free-annual-calendar-sheets?utm_source=kbeauty-local&amp;utm_medium=result_cta&amp;utm_campaign=annual_calendar_free&amp;utm_content=en');
+    expect(html).toContain('https://jinkim6.gumroad.com/l/2027-free-annual-calendar-sheets?utm_source=kbeauty-local&amp;utm_medium=footer_cta&amp;utm_campaign=annual_calendar_free&amp;utm_content=en');
+    expect(html).not.toMatch(/https:\/\/jinkim6\.gumroad\.com\/?(?:\?|"|')/);
+    expect(html).not.toContain('utm_campaign=store_home');
+    expect(html).not.toContain('2027-kr-free-annual-calendar-sheets');
     const anchors = [...html.matchAll(/<a\b[^>]*href="(https:[^"]+)"[^>]*>/g)];
-    expect(anchors.length).toBeGreaterThanOrEqual(6);
+    expect(anchors.length).toBeGreaterThanOrEqual(8);
     for (const m of anchors) {
       expect(m[0]).toContain('rel="noopener noreferrer"');
       const decoded = m[1].replace(/&amp;/g, '&');
-      expect(ALLOWED_HTTPS.some((allowed) => decoded === allowed || decoded.startsWith(allowed)), decoded).toBe(true);
+      if (decoded.startsWith('https://jinkim6.gumroad.com/')) {
+        expect(ALLOWED_HTTPS.includes(decoded), decoded).toBe(true);
+      } else {
+        expect(ALLOWED_HTTPS.some((allowed) => decoded === allowed || decoded.startsWith(allowed)), decoded).toBe(true);
+      }
     }
+  });
+
+  it('keeps English-only starter CTAs and no KR/EN language switch', () => {
+    expect(html).toContain('<html lang="en">');
+    expect(html).not.toContain('id="lang-ko"');
+    expect(html).not.toContain('id="lang-en"');
+    expect(html).not.toContain('id="lang-switch"');
+    expect(html).toContain('id="inci-starter-cta"');
+    expect(html).toContain('id="pao-starter-cta"');
+    expect(html).toContain('2027 Free Annual Calendar ($0+)');
+    expect(html).toContain('Get the free starter ($0+)');
+    expect(html).not.toMatch(/[\u3131-\u318E\uAC00-\uD7A3]/);
+  });
+
+  it('contains zero Korean characters in index.html and src', () => {
+    const hangul = /[\u3131-\u318E\uAC00-\uD7A3]/;
+    const problems = [];
+    for (const f of scanned) {
+      if (hangul.test(f.text)) problems.push(f.path);
+    }
+    expect(problems).toEqual([]);
   });
 });
 
