@@ -28,16 +28,32 @@ describe('INCI parser', () => {
 });
 
 describe('INCI group detection', () => {
-  it('detects all ruleset groups in the generic sample', () => {
+  it('detects the realistic sample groups and listed order', () => {
     const r = analyzeInci(GENERIC_SAMPLE_INCI);
-    expect(ids(r).sort()).toEqual(INGREDIENT_GROUPS.map((g) => g.id).sort());
-    expect(r.unmatched).toEqual(expect.arrayContaining(['Aqua', 'Glycerin', 'Butylene Glycol', 'Tocopherol', 'Carbomer']));
+    expect(ids(r)).toEqual(['retinoid', 'niacinamide', 'ceramides', 'hyaluronic', 'panthenol']);
+    expect(r.detected.map((g) => [g.id, g.position])).toEqual([
+      ['retinoid', 6],
+      ['niacinamide', 4],
+      ['ceramides', 8],
+      ['hyaluronic', 7],
+      ['panthenol', 9],
+    ]);
+    expect(r.unmatched).toEqual(expect.arrayContaining(['Aqua', 'Glycerin', 'Caprylic/Capric Triglyceride', 'Squalane', 'Tocopherol', 'Carbomer']));
+    expect(ruleIds(r)).toEqual(expect.arrayContaining(['retinoid-pm', 'gentle-layering', 'niacinamide-neutral']));
+    expect(ruleIds(r)).not.toContain('retinoid-acids');
+    expect(ruleIds(r)).not.toContain('retinoid-bpo');
   });
 
-  it('matches retinoid variants and bakuchiol', () => {
-    for (const t of ['Retinol', 'Retinal', 'Retinaldehyde', 'Retinyl Palmitate', 'Hydroxypinacolone Retinoate', 'Bakuchiol']) {
+  it('matches retinoid variants and keeps bakuchiol in its own group', () => {
+    for (const t of ['Retinol', 'Retinal', 'Retinaldehyde', 'Retinyl Palmitate', 'Hydroxypinacolone Retinoate']) {
       expect(ids(analyzeInci('Aqua, ' + t))).toContain('retinoid');
     }
+    const bakuchiol = analyzeInci('Aqua, Bakuchiol');
+    expect(ids(bakuchiol)).toEqual(['bakuchiol']);
+    expect(ids(bakuchiol)).not.toContain('retinoid');
+    expect(ruleIds(bakuchiol)).toContain('bakuchiol-info');
+    expect(ruleIds(bakuchiol)).not.toContain('retinoid-pm');
+    expect(INGREDIENT_GROUPS.find((g) => g.id === 'retinoid').label).not.toMatch(/Bakuchiol/i);
   });
 
   it('matches vitamin C derivatives and hyaluronate salts', () => {

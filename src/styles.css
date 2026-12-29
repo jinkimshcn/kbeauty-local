@@ -96,7 +96,7 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -.02em; line-height: 1.25; }
 main { padding-top: 20px; padding-bottom: 40px; min-height: 50vh; }
 main:focus { outline: none; }
 main:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-top: 16px; margin-bottom: 16px; }
 h2 { font-size: 20px; margin: 0 0 6px; letter-spacing: -.015em; }
 h3 { font-size: 15px; margin: 0 0 12px; }
 h4 { font-size: 13px; margin: 16px 0 8px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
@@ -218,15 +218,19 @@ summary { cursor: pointer; color: var(--muted); font-size: 13px; min-height: var
 .ruleset-note { margin-top: 14px; }
 
 .toast {
-  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
-  z-index: 20; width: min(520px, calc(100% - 24px));
+  position: fixed; right: 12px; bottom: 12px; left: auto; transform: none;
+  z-index: 20; width: max-content; max-width: min(220px, calc(100% - 24px));
   background: #1d2a38; color: var(--text);
-  border: 1px solid var(--accent-strong); border-radius: 8px; padding: 10px 16px; font-size: 14px;
-  margin: 0; box-shadow: 0 8px 24px rgba(0,0,0,.35);
+  border: 1px solid var(--accent-strong); border-radius: 8px; padding: 6px 10px; font-size: 12.5px;
+  margin: 0; box-shadow: 0 8px 24px rgba(0,0,0,.35); pointer-events: none;
+}
+@media (max-width: 480px) {
+  .toast { top: calc(var(--header-sticky) + 6px); bottom: auto; right: 10px; }
+  #routine-result { scroll-margin-top: 316px; }
 }
 .toast[hidden] { display: none; }
 
-.site-footer { border-top: 1px solid var(--border); background: #0d1219; padding: 20px 0 28px; }
+.site-footer { border-top: 1px solid var(--border); background: #0d1219; padding: 20px 0 56px; }
 .footer-disclaimer { color: #fde68a; font-weight: 600; font-size: 14px; }
 .sister-nav { margin-top: 18px; }
 .sister-nav h2 { font-size: 15px; margin: 0 0 10px; }

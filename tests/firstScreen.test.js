@@ -21,6 +21,8 @@ describe('first screen and example actions', () => {
     expect(html).toContain('id="btn-load-sample-routine"');
     expect(html).toContain('id="btn-load-sample-pao"');
     expect(html).toContain('id="btn-inci-sample"');
+    expect(html).toMatch(/id="btn-inci-sample"[^>]*class="btn btn-primary"|class="btn btn-primary"[^>]*id="btn-inci-sample"/);
+    expect(html).toMatch(/id="btn-inci-check"[^>]*class="btn"|class="btn"[^>]*id="btn-inci-check"/);
     expect(html).not.toContain('id="btn-empty-try-routine"');
     expect(html).not.toContain('id="btn-empty-try-pao"');
     expect(html).not.toContain('id="btn-empty-try-inci"');

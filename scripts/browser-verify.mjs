@@ -235,9 +235,37 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
   check(scenario, 'Gumroad CTA count stays at 3', gumroadCount === 3, 'count=' + gumroadCount);
   const firstScreenHangul = HANGUL.test(await page.locator('body').innerText());
   check(scenario, 'EN first screen has 0 Hangul', !firstScreenHangul);
+  const headingGap = await page.evaluate(() => {
+    const tabs = document.querySelector('.tabs').getBoundingClientRect();
+    const h2 = document.querySelector('#panel-routine h2').getBoundingClientRect();
+    return Math.round(h2.top - tabs.bottom);
+  });
+  check(scenario, 'routine heading sits at least 16px below the tab underline', headingGap >= 16, 'gap=' + headingGap);
 
   // ---- Routine builder ----
   await page.click('#btn-load-sample-routine');
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const toastBox = await page.locator('#toast').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return {
+      hidden: el.hidden,
+      rightGap: Math.round(window.innerWidth - r.right),
+      bottomGap: Math.round(window.innerHeight - r.bottom),
+      left: Math.round(r.left),
+      width: Math.round(r.width),
+    };
+  });
+  check(scenario, 'example toast is small and pinned to the right edge', !toastBox.hidden && toastBox.rightGap <= 16 && toastBox.left > 120 && toastBox.width <= 240 && (mobile ? toastBox.bottomGap > 40 : toastBox.bottomGap <= 16), JSON.stringify(toastBox));
+  const toastOverlap = await page.evaluate(() => {
+    const toast = document.querySelector('#toast');
+    if (toast.hidden) return [];
+    const t = toast.getBoundingClientRect();
+    return [...document.querySelectorAll('.sister-nav a, .store-cta, .result-summary, .subtab, .step-name, .step-actions, #btn-copy-routine, #btn-clear-routine, #btn-load-sample-routine, #routine-result h3')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && !(t.right <= r.left || t.left >= r.right || t.bottom <= r.top || t.top >= r.bottom);
+    }).map((el) => el.className || el.id);
+  });
+  check(scenario, 'example toast does not overlap result cards, steps, or footer links', toastOverlap.length === 0, toastOverlap.join(' | '));
   const amCount = await page.locator('#routine-list .step-item').count();
   check(scenario, 'sample routine loaded (AM 5 steps)', amCount === 5, 'count=' + amCount);
   check(scenario, 'sample includes generic names', (await page.locator('#routine-list').innerText()).includes('Gentle Gel Cleanser'));
@@ -253,6 +281,10 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
   });
   check(scenario, 'routine result scrolled into view', routineResultVisible);
   check(scenario, 'routine result and Copy routine visible together', copyRoutineVisible);
+  await page.waitForTimeout(2000);
+  check(scenario, 'example toast auto-dismisses within 2 seconds', await page.locator('#toast').isHidden());
+  const clsAfterToast = await measureCls(page);
+  check(scenario, 'CLS stays <= 0.02 after toast dismiss', clsAfterToast <= 0.02, 'cls=' + clsAfterToast);
 
   await page.selectOption('#step-category', 'Mask/Treatment');
   await page.fill('#step-name', 'Weekly Clay Mask');
@@ -355,9 +387,15 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
 
   // ---- INCI checker ----
   await page.click('#tab-inci');
+  const inciEmptyPrimary = await page.locator('#panel-inci .btn-primary').evaluateAll((els) => els.map((el) => el.id));
+  check(scenario, 'INCI empty state keeps Try an example as the primary action', inciEmptyPrimary.length === 1 && inciEmptyPrimary[0] === 'btn-inci-sample', inciEmptyPrimary.join(' | '));
   await page.click('#btn-inci-sample');
+  const inciFilledPrimary = await page.locator('#panel-inci .btn-primary').evaluateAll((els) => els.map((el) => el.id));
+  check(scenario, 'INCI filled input makes Check ingredients primary', inciFilledPrimary.length === 1 && inciFilledPrimary[0] === 'btn-inci-check', inciFilledPrimary.join(' | '));
   const groups = await page.locator('#inci-groups .group-item').count();
-  check(scenario, 'INCI sample detects all 13 ruleset groups', groups === 13, 'groups=' + groups);
+  check(scenario, 'INCI sample detects the realistic night-serum groups', groups === 5, 'groups=' + groups);
+  const listed = await page.locator('#inci-groups .group-item').evaluateAll((els) => els.map((e) => e.dataset.group + ':' + (e.querySelector('.badge-pos')?.textContent || '')));
+  check(scenario, 'INCI sample listed order matches the paste list', listed.includes('retinoid:Listed #6') && listed.includes('niacinamide:Listed #4') && listed.includes('hyaluronic:Listed #7'), listed.join(' | '));
   check(scenario, 'INCI example produces a visible result summary', (await page.locator('#inci-summary').innerText()).includes('ingredient'));
   check(scenario, 'EN INCI example has 0 Hangul', !HANGUL.test(await page.locator('body').innerText()));
   const inciResultOnScreen = await page.locator('#inci-results').evaluate((el) => {
@@ -371,13 +409,17 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
   check(scenario, 'INCI result scrolled into view', inciResultOnScreen);
   check(scenario, 'INCI result and Copy results visible together', inciCopyVisible);
   const notesText = await page.locator('#inci-notes').innerText();
-  check(scenario, 'INCI pairing notes shown (retinoid+acids, BPO+vit C, multiple acids)',
-    notesText.includes('Retinoids + AHA/BHA/PHA') && notesText.includes('Benzoyl Peroxide + L-Ascorbic Acid') && notesText.includes('Multiple exfoliating acids'));
+  check(scenario, 'INCI pairing notes shown (retinoid placement, gentle layering, niacinamide)',
+    notesText.includes('Retinoid placement') && notesText.includes('Gentle layering companions') && notesText.includes('Niacinamide layering'));
+  check(scenario, 'INCI sample does not combine retinoid with acids or benzoyl peroxide',
+    !notesText.includes('Retinoids + AHA/BHA/PHA') && !notesText.includes('Retinoids + Benzoyl Peroxide') && !(await page.locator('#inci-groups').innerText()).includes('Bakuchiol'));
   await page.fill('#inci-input', 'Aqua; Glycerin\nCeramide NP; Panthenol');
   await page.click('#btn-inci-check');
   const g2 = await page.locator('#inci-groups .group-item').evaluateAll((els) => els.map((e) => e.dataset.group));
   check(scenario, 'INCI semicolon/newline parsing + gentle layering', g2.includes('ceramides') && g2.includes('panthenol') && (await page.locator('#inci-notes').innerText()).includes('Gentle layering'), g2.join(','));
   await page.fill('#inci-input', '');
+  const inciClearedPrimary = await page.locator('#panel-inci .btn-primary').evaluateAll((els) => els.map((el) => el.id));
+  check(scenario, 'INCI empty input restores Try an example as primary', inciClearedPrimary.length === 1 && inciClearedPrimary[0] === 'btn-inci-sample', inciClearedPrimary.join(' | '));
   await page.click('#btn-inci-check');
   check(scenario, 'INCI empty input message', (await page.locator('#inci-empty').innerText()).includes('Paste an INCI list'));
   await page.click('#btn-inci-sample');

@@ -57,7 +57,7 @@ function toast(msg) {
   el.hidden = false;
   announceStatus(msg);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 1800);
 }
 
 function revealResult(id) {
@@ -508,11 +508,19 @@ function runInciCheck() {
   $('inci-unmatched').textContent = result.unmatched.length ? result.unmatched.join(', ') : 'None';
 }
 
+function syncInciActions() {
+  const hasInput = $('inci-input').value.trim().length > 0;
+  $('btn-inci-check').classList.toggle('btn-primary', hasInput);
+  $('btn-inci-sample').classList.toggle('btn-primary', !hasInput);
+}
+
 function loadSampleInci() {
   $('inci-input').value = GENERIC_SAMPLE_INCI;
+  syncInciActions();
   runInciCheck();
   revealResult('inci-results');
 }
+$('inci-input').addEventListener('input', syncInciActions);
 $('btn-inci-check').addEventListener('click', () => {
   runInciCheck();
   if (!$('inci-output').hidden) revealResult('inci-results');
@@ -520,6 +528,7 @@ $('btn-inci-check').addEventListener('click', () => {
 $('btn-inci-sample').addEventListener('click', loadSampleInci);
 $('btn-inci-clear').addEventListener('click', () => {
   $('inci-input').value = '';
+  syncInciActions();
   $('inci-output').hidden = true;
   $('inci-starter-cta').hidden = true;
   $('inci-empty').hidden = false;
@@ -527,6 +536,7 @@ $('btn-inci-clear').addEventListener('click', () => {
   $('inci-empty-msg').textContent = 'Paste an INCI list and select “Check ingredients”, or use Try an example.';
   announceStatus('INCI input cleared.');
 });
+syncInciActions();
 $('btn-copy-inci').addEventListener('click', () => {
   const text = [
     $('inci-summary').textContent,
