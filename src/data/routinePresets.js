@@ -35,3 +35,10 @@ export const GENERIC_SAMPLE_ROUTINE = {
     { category: 'Moisturizer', name: 'Ceramide Barrier Cream', frequency: 'Daily', notes: '' },
   ],
 };
+
+// Generic PAO sample. Open dates are computed from today at load time.
+export const GENERIC_SAMPLE_PAO = [
+  { name: 'Gentle Gel Cleanser', pao: '12M', openedMonthsAgo: 2, notes: '' },
+  { name: 'Hydrating Essence Toner', pao: '3M', expiresInDays: 10, notes: '' },
+  { name: 'Retinol 0.3% Night Serum', pao: '12M', openedMonthsAgo: 14, notes: '' },
+];

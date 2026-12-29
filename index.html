@@ -47,7 +47,7 @@
           <span class="brand-mark" aria-hidden="true">KB</span>
           <div>
             <h1>K-Beauty Routine &amp; INCI Checker</h1>
-            <p class="tagline">AM/PM routine builder · Open-date &amp; PAO countdown · Public INCI reference notes</p>
+            <p class="tagline">Plan AM/PM steps, track PAO dates, and paste an INCI list.</p>
           </div>
         </div>
         <ul class="pill-row" aria-label="Privacy properties">
@@ -72,13 +72,14 @@
         <div class="panel-head">
           <div>
             <h2>AM / PM Skincare Routine Builder</h2>
-            <p class="muted">Organize your own steps in order. Saved only in this browser.</p>
+            <p class="muted">See a filled AM/PM routine in one tap, then edit any step.</p>
           </div>
           <div class="btn-row">
-            <button class="btn" id="btn-load-sample-routine" type="button">Load Generic Sample Routine</button>
+            <button class="btn btn-primary" id="btn-load-sample-routine" type="button">Try an example</button>
             <button class="btn btn-ghost" id="btn-clear-routine" type="button">Clear routine</button>
           </div>
         </div>
+        <p class="result-summary" id="routine-summary" hidden></p>
 
         <div class="subtabs" role="tablist" aria-label="Routine time of day">
           <button class="subtab" role="tab" id="subtab-am" data-routine="am" aria-selected="true" aria-controls="routine-list">AM Routine <span class="count" id="count-am">0</span></button>
@@ -103,15 +104,21 @@
             </label>
             <p class="form-error" id="step-error" hidden></p>
             <div class="btn-row">
-              <button class="btn btn-primary" type="submit" id="step-submit">Add step</button>
+              <button class="btn" type="submit" id="step-submit">Add step</button>
               <button class="btn btn-ghost" type="button" id="step-cancel" hidden>Cancel edit</button>
             </div>
           </form>
 
-          <div class="card">
-            <h3><span id="routine-list-title">AM Routine</span> steps</h3>
+          <div class="card card-result" id="routine-result">
+            <div class="result-head">
+              <h3><span id="routine-list-title">AM Routine</span> steps</h3>
+              <button class="btn" type="button" id="btn-copy-routine" hidden>Copy routine</button>
+            </div>
             <ol class="step-list" id="routine-list"></ol>
-            <p class="empty" id="routine-empty">No steps yet. Add a step or load the generic sample routine.</p>
+            <div class="empty-state" id="routine-empty">
+              <p class="empty-title">No steps yet</p>
+              <p class="empty">Use Try an example above, or add your first step.</p>
+            </div>
           </div>
         </div>
       </section>
@@ -122,6 +129,9 @@
           <div>
             <h2>Product Open-Date &amp; PAO Expiry Countdown</h2>
             <p class="muted">PAO (Period After Opening) is the open-jar symbol printed on packaging, e.g. 12M. Expiry = open date + PAO months.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btn-load-sample-pao" type="button">Try an example</button>
           </div>
         </div>
 
@@ -150,14 +160,17 @@
             </label>
             <p class="form-error" id="pao-error" hidden></p>
             <div class="btn-row">
-              <button class="btn btn-primary" type="submit" id="pao-submit">Add product</button>
+              <button class="btn" type="submit" id="pao-submit">Add product</button>
               <button class="btn btn-ghost" type="button" id="pao-cancel" hidden>Cancel edit</button>
             </div>
           </form>
 
-          <div class="card">
-            <div class="list-toolbar">
+          <div class="card card-result" id="pao-result">
+            <div class="result-head">
               <h3>Inventory</h3>
+              <button class="btn" type="button" id="btn-copy-pao" hidden>Copy inventory</button>
+            </div>
+            <div class="list-toolbar">
               <div class="toolbar-controls">
                 <label class="inline">Filter
                   <select id="pao-filter">
@@ -178,7 +191,10 @@
               </div>
             </div>
             <ul class="pao-list" id="pao-list"></ul>
-            <p class="empty" id="pao-empty">No products tracked yet.</p>
+            <div class="empty-state" id="pao-empty">
+              <p class="empty-title">No products tracked yet</p>
+              <p class="empty" id="pao-empty-msg">Use Try an example above to see Fresh, Expiring Soon, and Past PAO rows, or add a product.</p>
+            </div>
           </div>
         </div>
         <aside class="starter-cta" id="pao-starter-cta" hidden>
@@ -193,7 +209,7 @@
         <div class="panel-head">
           <div>
             <h2>Public INCI Paste-In Checker</h2>
-            <p class="muted">Paste a public ingredient (INCI) list from a product label. Parsing and matching run locally against a self-authored general reference ruleset. Nothing is uploaded.</p>
+            <p class="muted">Paste a public ingredient (INCI) list from a product label. Parsing and matching run locally against a self-authored general reference ruleset.</p>
           </div>
         </div>
 
@@ -202,15 +218,21 @@
             <label for="inci-input">INCI ingredient list (comma, semicolon, or new-line separated)</label>
             <textarea id="inci-input" rows="10" spellcheck="false" placeholder="e.g. Aqua, Glycerin, Niacinamide, Sodium Hyaluronate, ..."></textarea>
             <div class="btn-row">
-              <button class="btn btn-primary" type="button" id="btn-inci-check">Check ingredients</button>
-              <button class="btn" type="button" id="btn-inci-sample">Load Generic Sample INCI</button>
+              <button class="btn btn-primary" type="button" id="btn-inci-sample">Try an example</button>
+              <button class="btn" type="button" id="btn-inci-check">Check ingredients</button>
               <button class="btn btn-ghost" type="button" id="btn-inci-clear">Clear</button>
             </div>
           </div>
 
-          <div class="card" id="inci-results">
-            <h3>Results</h3>
-            <p class="empty" id="inci-empty">Paste a list and select “Check ingredients”.</p>
+          <div class="card card-result" id="inci-results">
+            <div class="result-head">
+              <h3>Results</h3>
+              <button class="btn" type="button" id="btn-copy-inci" hidden>Copy results</button>
+            </div>
+            <div class="empty-state" id="inci-empty">
+              <p class="empty-title">No INCI result yet</p>
+              <p class="empty" id="inci-empty-msg">Paste an INCI list and select “Check ingredients”, or use Try an example.</p>
+            </div>
             <div id="inci-output" hidden>
               <p class="muted" id="inci-summary"></p>
               <h4>Detected cosmetic ingredient groups</h4>
@@ -237,7 +259,7 @@
         <div class="panel-head">
           <div>
             <h2>Local JSON Export / Import</h2>
-            <p class="muted">Back up your routine and PAO inventory to a .json file on your device, or restore from one. Files never leave your browser.</p>
+            <p class="muted">Back up your routine and PAO inventory to a .json file on your device, or restore from one.</p>
           </div>
         </div>
         <div class="grid-2">
@@ -262,7 +284,7 @@
     <footer class="site-footer">
       <div class="container">
         <p class="footer-disclaimer" id="footer-disclaimer">For personal routine tracking and general cosmetic reference only. Not medical or dermatological advice.</p>
-        <p class="muted small">All data is stored only in this browser’s local storage. No cookies, analytics, trackers, or external requests. Clearing browser data removes saved entries — export a JSON backup to keep a copy.</p>
+        <p class="muted small">Clearing browser data removes saved entries. Export a JSON backup to keep a copy.</p>
         <p class="muted small">Ingredient group labels and pairing notes come from a self-authored general reference ruleset based on publicly listed INCI names. No third-party ingredient database is used.</p>
 
         <nav class="sister-nav" aria-label="Sister local tools">

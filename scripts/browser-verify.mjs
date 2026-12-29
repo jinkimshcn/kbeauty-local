@@ -118,7 +118,7 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
   const resp = await page.goto(baseUrl.href, { waitUntil: 'networkidle' });
   check(scenario, 'HTTP 200', resp.status() === 200, String(resp.status()));
   const cls = await measureCls(page);
-  check(scenario, 'CLS < 0.05', cls < 0.05, 'cls=' + cls);
+  check(scenario, 'CLS <= 0.02', cls <= 0.02, 'cls=' + cls);
   results[results.length - 1].cls = cls;
   check(scenario, 'robots meta index,follow', (await page.getAttribute('meta[name="robots"]', 'content')) === 'index,follow');
   check(scenario, 'GSC verification meta', (await page.getAttribute('meta[name="google-site-verification"]', 'content')) === 'mxK98tR5WlJCBDQMYTrxXlJ8VPRVt_---oWSYVXvLMU');
@@ -182,6 +182,20 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
       }).map((n) => (n.id || n.className) + ' ' + Math.round(n.getBoundingClientRect().width) + 'x' + Math.round(n.getBoundingClientRect().height));
     });
     check(scenario, 'mobile key controls meet 44px touch targets', smallTargets.length === 0, smallTargets.join(' | '));
+    const orphanRows = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('.btn-row, .step-actions')].filter((row) => row.getClientRects().length > 0);
+      return rows.flatMap((row) => {
+        const buttons = [...row.querySelectorAll('button, a')].filter((b) => b.getClientRects().length > 0);
+        if (buttons.length < 2) return [];
+        const tops = buttons.map((b) => Math.round(b.getBoundingClientRect().top));
+        const lastTop = tops[tops.length - 1];
+        const lastCount = tops.filter((t) => Math.abs(t - lastTop) <= 2).length;
+        const uniqueTops = [...new Set(tops)];
+        if (uniqueTops.length > 1 && lastCount === 1) return [(row.className || 'row') + ' orphan'];
+        return [];
+      });
+    });
+    check(scenario, 'mobile action rows have no orphaned last button', orphanRows.length === 0, orphanRows.join(' | '));
   }
   const tabsClipped = await page.evaluate(() => [...document.querySelectorAll('.tab')].some((t) => { const r = t.getBoundingClientRect(); return r.right > window.innerWidth + 1 || r.left < -1; }) || document.querySelector('.tabs').scrollWidth > document.querySelector('.tabs').clientWidth + 1);
   check(scenario, 'all 4 section tabs fully visible (no tab clipping)', !tabsClipped);
@@ -193,11 +207,52 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
   }
   await page.screenshot({ path: join(OUT, scenario + '-01-routine-empty.png'), fullPage: true });
 
+  check(scenario, 'benefit subhead present', (await page.locator('.tagline').textContent()).includes('Plan AM/PM steps'));
+  check(scenario, 'primary Try an example visible on first screen', await page.locator('#btn-load-sample-routine').isVisible());
+  const exampleButtons = await page.locator('button', { hasText: 'Try an example' }).evaluateAll((els) => els.filter((el) => el.getClientRects().length > 0).map((el) => el.id));
+  check(scenario, 'exactly one visible Try an example on the first screen', exampleButtons.length === 1 && exampleButtons[0] === 'btn-load-sample-routine', exampleButtons.join(' | '));
+  const trustChips = await page.locator('.pill-row .pill').count();
+  check(scenario, 'header keeps at most 3 trust chips', trustChips <= 3 && trustChips >= 1, 'chips=' + trustChips);
+  const bodyText = await page.locator('body').innerText();
+  check(scenario, 'no extra gray local/no-account/no-upload trust line', !/unlimited local|no account|no upload|Saved only in this browser|Nothing is uploaded/i.test(bodyText));
+  if (mobile) {
+    const headerBox = await page.locator('.site-header').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return { h: Math.round(r.height), sticky: style.position === 'sticky' };
+    });
+    check(scenario, 'mobile header is sticky and <= 80px', headerBox.sticky && headerBox.h <= 80, JSON.stringify(headerBox));
+    const margin = await page.locator('#routine-result').evaluate((el) => parseFloat(getComputedStyle(el).scrollMarginTop) || 0);
+    check(scenario, 'result card scroll-margin-top matches sticky header', margin >= headerBox.h, 'margin=' + margin + ' header=' + headerBox.h);
+  }
+  const visiblePrimaries = await page.locator('.btn-primary').evaluateAll((els) => els.filter((el) => {
+    const r = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+  }).map((el) => el.id || el.textContent.trim()));
+  check(scenario, 'exactly one primary CTA on the first screen', visiblePrimaries.length === 1 && visiblePrimaries[0] === 'btn-load-sample-routine', visiblePrimaries.join(' | '));
+  const gumroadCount = await page.locator('a[href*="gumroad.com"]').count();
+  check(scenario, 'Gumroad CTA count stays at 3', gumroadCount === 3, 'count=' + gumroadCount);
+  const firstScreenHangul = HANGUL.test(await page.locator('body').innerText());
+  check(scenario, 'EN first screen has 0 Hangul', !firstScreenHangul);
+
   // ---- Routine builder ----
   await page.click('#btn-load-sample-routine');
   const amCount = await page.locator('#routine-list .step-item').count();
   check(scenario, 'sample routine loaded (AM 5 steps)', amCount === 5, 'count=' + amCount);
   check(scenario, 'sample includes generic names', (await page.locator('#routine-list').innerText()).includes('Gentle Gel Cleanser'));
+  check(scenario, 'example routine summary visible', (await page.locator('#routine-summary').innerText()).includes('5 AM steps'));
+  check(scenario, 'EN routine example has 0 Hangul', !HANGUL.test(await page.locator('body').innerText()));
+  const routineResultVisible = await page.locator('#routine-result').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return r.top < window.innerHeight && r.bottom > 80;
+  });
+  const copyRoutineVisible = await page.locator('#btn-copy-routine').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return !el.hidden && r.top >= 0 && r.bottom <= window.innerHeight && r.height > 0;
+  });
+  check(scenario, 'routine result scrolled into view', routineResultVisible);
+  check(scenario, 'routine result and Copy routine visible together', copyRoutineVisible);
 
   await page.selectOption('#step-category', 'Mask/Treatment');
   await page.fill('#step-name', 'Weekly Clay Mask');
@@ -246,6 +301,20 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
 
   // ---- PAO tracker ----
   await page.click('#tab-pao');
+  await page.click('#btn-load-sample-pao');
+  check(scenario, 'PAO example loads 3 products', (await page.locator('#pao-list .pao-item').count()) === 3);
+  const sampleStatuses = await page.locator('#pao-list .pao-item').evaluateAll((els) => els.map((e) => e.dataset.status).sort().join(','));
+  check(scenario, 'PAO example covers fresh/soon/past', sampleStatuses === 'fresh,past,soon', sampleStatuses);
+  check(scenario, 'EN PAO example has 0 Hangul', !HANGUL.test(await page.locator('body').innerText()));
+  const paoCopyVisible = await page.locator('#btn-copy-pao').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return !el.hidden && r.top < window.innerHeight && r.bottom > 0 && r.height > 0;
+  });
+  check(scenario, 'PAO result and Copy inventory visible together', paoCopyVisible);
+  for (const name of ['Gentle Gel Cleanser', 'Hydrating Essence Toner', 'Retinol 0.3% Night Serum']) {
+    await page.locator('.pao-item', { hasText: name }).getByRole('button', { name: /^Delete/ }).click();
+  }
+  check(scenario, 'PAO inventory empty after removing example', (await page.locator('#pao-list .pao-item').count()) === 0);
   const addProduct = async (name, opened, pao) => {
     await page.fill('#pao-name', name);
     await page.fill('#pao-opened', opened);
@@ -289,6 +358,18 @@ async function runScenario(browser, scenario, baseUrl, viewport, mobile) {
   await page.click('#btn-inci-sample');
   const groups = await page.locator('#inci-groups .group-item').count();
   check(scenario, 'INCI sample detects all 13 ruleset groups', groups === 13, 'groups=' + groups);
+  check(scenario, 'INCI example produces a visible result summary', (await page.locator('#inci-summary').innerText()).includes('ingredient'));
+  check(scenario, 'EN INCI example has 0 Hangul', !HANGUL.test(await page.locator('body').innerText()));
+  const inciResultOnScreen = await page.locator('#inci-results').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return r.top < window.innerHeight && r.bottom > 80;
+  });
+  const inciCopyVisible = await page.locator('#btn-copy-inci').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return !el.hidden && r.top >= 0 && r.bottom <= window.innerHeight && r.height > 0;
+  });
+  check(scenario, 'INCI result scrolled into view', inciResultOnScreen);
+  check(scenario, 'INCI result and Copy results visible together', inciCopyVisible);
   const notesText = await page.locator('#inci-notes').innerText();
   check(scenario, 'INCI pairing notes shown (retinoid+acids, BPO+vit C, multiple acids)',
     notesText.includes('Retinoids + AHA/BHA/PHA') && notesText.includes('Benzoyl Peroxide + L-Ascorbic Acid') && notesText.includes('Multiple exfoliating acids'));
@@ -379,7 +460,7 @@ try {
 
 const passed = results.filter((r) => r.pass).length;
 const failed = results.length - passed;
-const clsByScenario = Object.fromEntries(results.filter((r) => r.name === 'CLS < 0.05').map((r) => [r.scenario, r.cls]));
+const clsByScenario = Object.fromEntries(results.filter((r) => r.name === 'CLS <= 0.02').map((r) => [r.scenario, r.cls]));
 const summary = { total: results.length, passed, failed, clsByScenario, results };
 await writeFile(join(OUT, 'browser-verify-results.json'), JSON.stringify(summary, null, 2));
 for (const s of [...new Set(results.map((r) => r.scenario))]) {

@@ -1,5 +1,5 @@
 import './styles.css';
-import { todayISO, isValidISODate } from './lib/dates.js';
+import { todayISO, isValidISODate, addMonthsClamped } from './lib/dates.js';
 import {
   PAO_OPTIONS,
   computePao,
@@ -9,7 +9,7 @@ import {
 } from './lib/pao.js';
 import { analyzeInci } from './lib/inci.js';
 import { GENERIC_SAMPLE_INCI } from './data/inciRuleset.js';
-import { STEP_CATEGORIES, FREQUENCIES, GENERIC_SAMPLE_ROUTINE } from './data/routinePresets.js';
+import { STEP_CATEGORIES, FREQUENCIES, GENERIC_SAMPLE_ROUTINE, GENERIC_SAMPLE_PAO } from './data/routinePresets.js';
 import { loadState, saveState } from './lib/storage.js';
 import {
   newId,
@@ -58,6 +58,30 @@ function toast(msg) {
   announceStatus(msg);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+}
+
+function revealResult(id) {
+  const node = $(id);
+  if (!node) return;
+  node.scrollIntoView({ block: 'start', behavior: 'auto' });
+}
+
+async function copyText(text, okMsg) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      throw new Error('clipboard unavailable');
+    }
+    toast(okMsg);
+  } catch {
+    toast('Could not copy to the clipboard.');
+  }
+}
+
+function addDaysISO(iso, days) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return todayISO(new Date(y, m - 1, d + days));
 }
 
 function el(tag, attrs = {}, children = []) {
@@ -123,6 +147,17 @@ function renderRoutine() {
   const ol = $('routine-list');
   ol.replaceChildren();
   $('routine-empty').hidden = list.length > 0;
+  $('btn-copy-routine').hidden = state.routines.am.length + state.routines.pm.length === 0;
+  const am = state.routines.am.length;
+  const pm = state.routines.pm.length;
+  const summary = $('routine-summary');
+  if (am + pm === 0) {
+    summary.hidden = true;
+    summary.textContent = '';
+  } else {
+    summary.hidden = false;
+    summary.textContent = am + ' AM step' + (am === 1 ? '' : 's') + ' · ' + pm + ' PM step' + (pm === 1 ? '' : 's') + '.';
+  }
   list.forEach((step, i) => {
     const info = el('div', { class: 'step-info' }, [
       el('div', { class: 'step-title' }, [
@@ -221,7 +256,7 @@ $('step-form').addEventListener('submit', (e) => {
   renderRoutine();
 });
 
-$('btn-load-sample-routine').addEventListener('click', () => {
+function loadSampleRoutine() {
   const hasSteps = state.routines.am.length + state.routines.pm.length > 0;
   if (hasSteps && !confirm('Replace the current AM and PM routines with the generic sample routine?')) return;
   for (const k of ['am', 'pm']) {
@@ -230,7 +265,22 @@ $('btn-load-sample-routine').addEventListener('click', () => {
   persist();
   cancelStepEdit();
   renderRoutine();
-  toast('Generic sample routine loaded.');
+  toast('Example routine loaded.');
+  revealResult('routine-result');
+}
+$('btn-load-sample-routine').addEventListener('click', loadSampleRoutine);
+
+$('btn-copy-routine').addEventListener('click', () => {
+  const lines = [];
+  for (const key of ['am', 'pm']) {
+    lines.push(key.toUpperCase() + ' routine');
+    state.routines[key].forEach((step, i) => {
+      lines.push((i + 1) + '. ' + step.name + ' · ' + step.category + ' · ' + step.frequency + (step.notes ? ' · ' + step.notes : ''));
+    });
+    if (state.routines[key].length === 0) lines.push('(no steps)');
+    lines.push('');
+  }
+  copyText(lines.join('\n').trim(), 'Routine copied.');
 });
 
 $('btn-clear-routine').addEventListener('click', () => {
@@ -261,8 +311,14 @@ function renderPao() {
   ul.replaceChildren();
   const empty = $('pao-empty');
   empty.hidden = items.length > 0;
-  if (state.inventory.length > 0 && items.length === 0) empty.textContent = 'No products match this filter.';
-  else empty.textContent = 'No products tracked yet.';
+  const emptyMsg = $('pao-empty-msg');
+  if (state.inventory.length > 0 && items.length === 0) {
+    empty.querySelector('.empty-title').textContent = 'No matching products';
+    emptyMsg.textContent = 'No products match this filter.';
+  } else {
+    empty.querySelector('.empty-title').textContent = 'No products tracked yet';
+    emptyMsg.textContent = 'Use Try an example above to see Fresh, Expiring Soon, and Past PAO rows, or add a product.';
+  }
 
   for (const item of items) {
     const badge = el('span', { class: 'badge badge-' + item.status, text: item.statusLabel });
@@ -283,9 +339,39 @@ function renderPao() {
     ul.append(el('li', { class: 'pao-item pao-item-' + item.status + (item.id === editingPaoId ? ' is-editing' : ''), 'data-pao-id': item.id, 'data-status': item.status }, [details, actions]));
   }
   $('pao-starter-cta').hidden = state.inventory.length === 0;
+  $('btn-copy-pao').hidden = state.inventory.length === 0;
 }
 $('pao-filter').addEventListener('change', renderPao);
 $('pao-sort').addEventListener('change', renderPao);
+
+function loadSamplePao() {
+  if (state.inventory.length > 0 && !confirm('Replace the current PAO inventory with the generic sample products?')) return;
+  const today = todayISO();
+  state.inventory = GENERIC_SAMPLE_PAO.map((item) => {
+    let openedOn;
+    if (item.expiresInDays != null) {
+      const expiry = addDaysISO(today, item.expiresInDays);
+      openedOn = addMonthsClamped(expiry, -Number(item.pao.slice(0, -1)));
+    } else {
+      openedOn = addMonthsClamped(today, -item.openedMonthsAgo);
+    }
+    return { id: newId('pao'), name: item.name, openedOn, pao: item.pao, notes: item.notes };
+  });
+  persist();
+  cancelPaoEdit();
+  renderPao();
+  toast('Example PAO inventory loaded.');
+  revealResult('pao-result');
+}
+$('btn-load-sample-pao').addEventListener('click', loadSamplePao);
+$('btn-copy-pao').addEventListener('click', () => {
+  const today = todayISO();
+  const lines = state.inventory.map((item) => {
+    const r = computePao(item.openedOn, item.pao, today);
+    return item.name + ' · opened ' + item.openedOn + ' · PAO ' + item.pao + ' · ' + r.expiryDate + ' · ' + r.statusLabel;
+  });
+  copyText(lines.join('\n'), 'PAO inventory copied.');
+});
 
 function deletePao(id) {
   state.inventory = state.inventory.filter((p) => p.id !== id);
@@ -371,13 +457,15 @@ function runInciCheck() {
   if (result.tokenCount === 0) {
     output.hidden = true;
     empty.hidden = false;
-    empty.textContent = 'Paste an INCI list first, then select “Check ingredients”.';
+    $('inci-empty-msg').textContent = 'Paste an INCI list first, then select “Check ingredients”.';
     $('inci-starter-cta').hidden = true;
-    announceStatus(empty.textContent);
+    $('btn-copy-inci').hidden = true;
+    announceStatus($('inci-empty-msg').textContent);
     return;
   }
   empty.hidden = true;
   output.hidden = false;
+  $('btn-copy-inci').hidden = false;
   $('inci-starter-cta').hidden = false;
   $('inci-summary').textContent =
     result.tokenCount + ' ingredient' + (result.tokenCount === 1 ? '' : 's') + ' parsed · ' +
@@ -420,18 +508,32 @@ function runInciCheck() {
   $('inci-unmatched').textContent = result.unmatched.length ? result.unmatched.join(', ') : 'None';
 }
 
-$('btn-inci-check').addEventListener('click', runInciCheck);
-$('btn-inci-sample').addEventListener('click', () => {
+function loadSampleInci() {
   $('inci-input').value = GENERIC_SAMPLE_INCI;
   runInciCheck();
+  revealResult('inci-results');
+}
+$('btn-inci-check').addEventListener('click', () => {
+  runInciCheck();
+  if (!$('inci-output').hidden) revealResult('inci-results');
 });
+$('btn-inci-sample').addEventListener('click', loadSampleInci);
 $('btn-inci-clear').addEventListener('click', () => {
   $('inci-input').value = '';
   $('inci-output').hidden = true;
   $('inci-starter-cta').hidden = true;
   $('inci-empty').hidden = false;
-  $('inci-empty').textContent = 'Paste a list and select “Check ingredients”.';
+  $('btn-copy-inci').hidden = true;
+  $('inci-empty-msg').textContent = 'Paste an INCI list and select “Check ingredients”, or use Try an example.';
   announceStatus('INCI input cleared.');
+});
+$('btn-copy-inci').addEventListener('click', () => {
+  const text = [
+    $('inci-summary').textContent,
+    $('inci-groups').innerText,
+    $('inci-notes').innerText,
+  ].filter(Boolean).join('\n\n');
+  copyText(text, 'INCI results copied.');
 });
 
 /* ---------------- Backup ---------------- */
